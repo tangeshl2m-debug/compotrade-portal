@@ -58,14 +58,20 @@ server {
     # Исправление старой битой ссылки из футера
     rewrite ^/proizvoditeli/?$ /vendors permanent;
 
-    # Запрещаем прямой доступ к файлам конфигурации PHP
-    location ~* ^/api/config.*\.php$ {
+    # Запрещаем прямой доступ к файлам конфигурации и хранилищу JSON
+    location ~* ^/api/(config.*\.php|storage/) {
         deny all;
         return 404;
     }
 
-    # Обработка PHP-скрипта заявок КП
-    location = /api/rfq.php {
+    # Загруженные через админ-панель файлы (никогда не исполнять PHP!)
+    location /uploads/ {
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri =404;
+    }
+
+    # Обработка PHP-скриптов заявок и админ-панели
+    location ~ ^/api/(rfq|admin|content)\.php$ {
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
         fastcgi_pass unix:/run/php/php8.2-fpm.sock; # при необходимости замените версию PHP

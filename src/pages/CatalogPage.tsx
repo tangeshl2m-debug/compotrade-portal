@@ -2,8 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Filter, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
 import { CATEGORIES, getCategoryBySlug } from '../data/categories';
-import { PRODUCTS } from '../data/products';
-import { VENDORS } from '../data/vendors';
+import { useContent } from '../context/ContentContext';
 import { matchesProductQuery, pluralize } from '../utils/search';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { useRfq } from '../context/RfqContext';
@@ -12,6 +11,7 @@ import { ProductMobileCard, ProductTableRow } from '../components/ProductRowCard
 type SortMode = 'stock' | 'part' | 'vendor';
 
 export function CatalogPage() {
+  const { products: PRODUCTS, vendors: VENDORS } = useContent();
   const { categorySlug } = useParams<{ categorySlug?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();

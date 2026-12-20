@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Copy, Info } from 'lucide-react';
-import { COMPANY } from '../data/company';
+import { useContent } from '../context/ContentContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 
 export function AboutPage() {
+  const { company: COMPANY, vendors } = useContent();
   usePageMeta(
     'О компании и реквизиты — ООО «Компотрейд»',
     'Сведения и юридические реквизиты ООО «КОМПОТРЕЙД» (ИНН 6671196874, ОГРН 1069671052637). Поставка электронных компонентов с 2005 года, г. Екатеринбург.'
@@ -77,7 +78,7 @@ export function AboutPage() {
             </div>
             <div className="bg-white border border-[#DDE2EC] rounded-md p-4">
               <div className="font-mono text-xl font-bold text-[#102A83] tabular-nums">
-                165+ брендов
+                {vendors.length}+ брендов
               </div>
               <div className="text-xs text-[#475569] mt-1">
                 производителей в каталоге поставок и под заказ

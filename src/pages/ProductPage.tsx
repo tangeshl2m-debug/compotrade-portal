@@ -13,9 +13,8 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
-import { getProductBySlug, PRODUCTS } from '../data/products';
 import { getCategoryBySlug, getSubcategoryName } from '../data/categories';
-import { COMPANY } from '../data/company';
+import { useContent } from '../context/ContentContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { useRfq } from '../context/RfqContext';
 import { useCompare } from '../context/CompareContext';
@@ -26,6 +25,7 @@ import { BrandLogo } from '../components/BrandLogo';
 
 export function ProductPage() {
   const { slug } = useParams<{ slug: string }>();
+  const { products: PRODUCTS, company: COMPANY, getProductBySlug } = useContent();
   const product = slug ? getProductBySlug(slug) : undefined;
   const { addProduct, openDrawer, setAllowAnalogs, showToast } = useRfq();
   const { isCompared, toggleCompare } = useCompare();

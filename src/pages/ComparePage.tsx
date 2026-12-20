@@ -3,11 +3,10 @@ import { Link } from 'react-router-dom';
 import { FileText, Plus, Printer, Scale, Trash2 } from 'lucide-react';
 import { useCompare } from '../context/CompareContext';
 import { useRfq } from '../context/RfqContext';
-import { getProductBySlug } from '../data/products';
+import { useContent } from '../context/ContentContext';
 import { resolveAssetUrl } from '../utils/assets';
 import { formatRuNumber } from '../utils/search';
 import { usePageMeta } from '../hooks/usePageMeta';
-import { COMPANY } from '../data/company';
 import { BrandLogo } from '../components/BrandLogo';
 
 const PRESETS = [
@@ -33,6 +32,7 @@ export function ComparePage() {
 
   const { slugs, removeCompare, clearCompare, setCompareList } = useCompare();
   const { addProduct } = useRfq();
+  const { getProductBySlug, company: COMPANY } = useContent();
   const [diffOnly, setDiffOnly] = useState(false);
 
   const products = useMemo(

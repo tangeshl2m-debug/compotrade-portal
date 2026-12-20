@@ -1,10 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, FileSpreadsheet, Plus, Trash2, Upload } from 'lucide-react';
-import { PRODUCTS } from '../data/products';
 import { normalizeQuery } from '../utils/search';
 import { useRfq } from '../context/RfqContext';
+import { useContent } from '../context/ContentContext';
 import { usePageMeta } from '../hooks/usePageMeta';
+import type { Product } from '../types/catalog';
 
 interface ParsedRow {
   id: string;
@@ -16,23 +17,29 @@ interface ParsedRow {
   matchedVendor?: string;
 }
 
-function matchCatalogProduct(partRaw: string) {
+function matchCatalogProduct(partRaw: string, catalog: Product[]) {
   const norm = normalizeQuery(partRaw);
   if (!norm) return undefined;
-  return PRODUCTS.find(
+  return catalog.find(
     (p) =>
       normalizeQuery(p.partNumber) === norm ||
       (norm.length >= 4 && normalizeQuery(p.partNumber).includes(norm))
   );
 }
 
-function buildRow(partRaw: string, qtyRaw: number, vendorHint?: string, idx = 0): ParsedRow | null {
+function buildRow(
+  partRaw: string,
+  qtyRaw: number,
+  catalog: Product[],
+  vendorHint?: string,
+  idx = 0
+): ParsedRow | null {
   const part = partRaw.replace(/^["']|["']$/g, '').trim();
   if (!part) return null;
   if (/^(артикул|part\s*number|p\/?n|mpn|наименование|обозначение|код|№)$/i.test(part)) {
     return null;
   }
-  const matched = matchCatalogProduct(part);
+  const matched = matchCatalogProduct(part, catalog);
   return {
     id: `${part}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
     partNumber: matched?.partNumber ?? part,
@@ -44,7 +51,7 @@ function buildRow(partRaw: string, qtyRaw: number, vendorHint?: string, idx = 0)
   };
 }
 
-function parseBomText(raw: string): ParsedRow[] {
+function parseBomText(raw: string, catalog: Product[]): ParsedRow[] {
   const lines = raw
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -83,13 +90,13 @@ function parseBomText(raw: string): ParsedRow[] {
       }
     }
 
-    const row = buildRow(part, qty, vendor, idx);
+    const row = buildRow(part, qty, catalog, vendor, idx);
     if (row) result.push(row);
   });
   return result;
 }
 
-function parseExcelMatrix(matrix: unknown[][]): ParsedRow[] {
+function parseExcelMatrix(matrix: unknown[][], catalog: Product[]): ParsedRow[] {
   const nonEmpty = matrix
     .map((row) => row.map((cell) => String(cell ?? '').trim()))
     .filter((row) => row.some((c) => c.length > 0));
@@ -151,7 +158,7 @@ function parseExcelMatrix(matrix: unknown[][]): ParsedRow[] {
       }
     }
 
-    const row = buildRow(pVal, qVal, vVal, r);
+    const row = buildRow(pVal, qVal, catalog, vVal, r);
     if (row) rows.push(row);
   }
   return rows;
@@ -169,6 +176,7 @@ export function BomPage() {
     'Отправьте спецификацию электронных компонентов в формате Excel (XLSX/XLS), CSV или вставьте список партномеров для расчёта коммерческого предложения и подбора аналогов.'
   );
 
+  const { products } = useContent();
   const { addBulkItems, openDrawer, showToast, setAttachedFile } = useRfq();
   const [rawText, setRawText] = useState('');
   const [excelRows, setExcelRows] = useState<ParsedRow[] | null>(null);
@@ -178,7 +186,7 @@ export function BomPage() {
   const [parseError, setParseError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const textRows = useMemo(() => parseBomText(rawText), [rawText]);
+  const textRows = useMemo(() => parseBomText(rawText, products), [rawText, products]);
   const parsedRows = excelRows ?? textRows;
   const matchedCount = parsedRows.filter((r) => Boolean(r.matchedSlug)).length;
 
@@ -214,7 +222,7 @@ export function BomPage() {
           defval: '',
           blankrows: false,
         });
-        const rows = parseExcelMatrix(matrix);
+        const rows = parseExcelMatrix(matrix, products);
         if (rows.length === 0) {
           setParseError(
             'Не удалось автоматически определить строки с артикулами. Файл прикреплён к запросу КП — отдел продаж разберёт его вручную.'

@@ -1,10 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Clock, Mail, MapPin, Phone, Send } from 'lucide-react';
-import { COMPANY } from '../data/company';
+import { useContent } from '../context/ContentContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 
 export function ContactsPage() {
+  const { company: COMPANY } = useContent();
   usePageMeta(
     'Контакты — ООО «Компотрейд» (г. Екатеринбург)',
     'Адрес офиса в Екатеринбурге (пр. Ленина, 24/8, офис 428), телефоны отдела продаж +7 (343) 371-01-04 и +7 (343) 371-98-66, email info@compotrade.ru, схема проезда и форма связи.'

@@ -41,14 +41,18 @@ export interface SearchSuggestions {
   categories: Category[];
 }
 
-export function getSearchSuggestions(rawQuery: string): SearchSuggestions {
+export function getSearchSuggestions(
+  rawQuery: string,
+  sourceProducts: Product[] = PRODUCTS,
+  sourceVendors: Vendor[] = VENDORS
+): SearchSuggestions {
   const q = rawQuery.trim().toLowerCase();
   if (!q) {
     return { products: [], vendors: [], categories: [] };
   }
   const normQ = normalizeQuery(rawQuery);
 
-  const products = PRODUCTS.filter((p) => matchesProductQuery(p, rawQuery))
+  const products = sourceProducts.filter((p) => matchesProductQuery(p, rawQuery))
     .sort((a, b) => {
       const aExact = normalizeQuery(a.partNumber).startsWith(normQ) ? 0 : 1;
       const bExact = normalizeQuery(b.partNumber).startsWith(normQ) ? 0 : 1;
@@ -60,7 +64,7 @@ export function getSearchSuggestions(rawQuery: string): SearchSuggestions {
     })
     .slice(0, 6);
 
-  const vendors = VENDORS.filter(
+  const vendors = sourceVendors.filter(
     (v) =>
       v.name.toLowerCase().includes(q) ||
       (normQ.length >= 2 && normalizeQuery(v.name).includes(normQ))

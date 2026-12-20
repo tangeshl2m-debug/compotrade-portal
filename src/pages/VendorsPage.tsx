@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search } from 'lucide-react';
-import { VENDORS } from '../data/vendors';
-import { PRODUCTS } from '../data/products';
+import { useContent } from '../context/ContentContext';
 import { CATEGORIES } from '../data/categories';
 import { usePageMeta } from '../hooks/usePageMeta';
 
 const ALPHABET = ['ALL', '0-9', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
 
 export function VendorsPage() {
+  const { vendors: VENDORS, products: PRODUCTS } = useContent();
   usePageMeta(
     'Производители электронных компонентов — ООО «Компотрейд»',
     'Полный очищенный справочник производителей электронных компонентов, поставляемых ООО «Компотрейд»: Continental, BRUSA, Quectel, LORD, Lano Photonics, Vishay, Murata, TDK и более 160 брендов.'

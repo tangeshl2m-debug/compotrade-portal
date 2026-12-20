@@ -19,7 +19,17 @@ return [
     // Опциональная защита Yandex SmartCaptcha (серверный ключ)
     'smartcaptcha_server_key' => '',
 
-    // Ограничения безопасности
+    // Пароль администратора для /admin (хеш PHP password_hash).
+    // Сгенерируйте на сервере: php -r "echo password_hash('ВАШ_НАДЁЖНЫЙ_ПАРОЛЬ', PASSWORD_DEFAULT) . PHP_EOL;"
+    'admin_password_hash' => '',
+
+    // Директории хранения данных и загружаемых файлов (создайте и выдайте права www-data)
+    'storage_dir' => __DIR__ . '/storage',
+    'uploads_dir' => dirname(__DIR__) . '/uploads',
+    'max_upload_image_bytes' => 5 * 1024 * 1024, // 5 МБ
+    'max_upload_pdf_bytes' => 15 * 1024 * 1024,  // 15 МБ
+
+    // Ограничения безопасности форм заявок
     'max_file_bytes' => 10 * 1024 * 1024, // 10 МБ
     'allowed_extensions' => ['xlsx', 'xls', 'csv', 'pdf', 'txt'],
     'rate_limit_max_requests' => 8,       // заявок

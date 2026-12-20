@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
 import { Clock, Mail, MapPin, Phone } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
-import { COMPANY } from '../data/company';
+import { useContent } from '../context/ContentContext';
 import { CATEGORIES } from '../data/categories';
 
 export function Footer() {
+  const { company: COMPANY } = useContent();
   return (
     <footer className="bg-[#0F172A] text-[#CBD5E1] border-t border-[#1E293B]">
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12">
@@ -134,6 +135,9 @@ export function Footer() {
           <div className="flex flex-wrap items-center gap-4">
             <Link to="/privacy" className="hover:text-white underline-offset-4 hover:underline">
               Политика конфиденциальности (152-ФЗ)
+            </Link>
+            <Link to="/admin" className="hover:text-white underline-offset-4 hover:underline">
+              Админ-панель
             </Link>
             <span>Цены и наличие носят информационный характер</span>
           </div>

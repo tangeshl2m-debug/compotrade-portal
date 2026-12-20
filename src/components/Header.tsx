@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
-import { COMPANY } from '../data/company';
+import { useContent } from '../context/ContentContext';
 import { useRfq } from '../context/RfqContext';
 import { getSearchSuggestions } from '../utils/search';
 
@@ -27,6 +27,7 @@ const NAV_LINKS = [
 ];
 
 export function Header() {
+  const { company: COMPANY, products, vendors } = useContent();
   const { totalCount, openDrawer } = useRfq();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
@@ -34,7 +35,7 @@ export function Header() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
 
-  const suggestions = getSearchSuggestions(query);
+  const suggestions = getSearchSuggestions(query, products, vendors);
   const hasSuggestions =
     suggestions.products.length > 0 ||
     suggestions.vendors.length > 0 ||

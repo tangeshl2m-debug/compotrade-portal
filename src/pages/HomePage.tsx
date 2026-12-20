@@ -8,10 +8,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { CATEGORIES } from '../data/categories';
-import { DISTRIBUTION_PARTNERS, VENDORS } from '../data/vendors';
-import { getFeaturedProducts, PRODUCTS } from '../data/products';
-import { NEWS_ITEMS } from '../data/news';
-import { COMPANY } from '../data/company';
+import { useContent } from '../context/ContentContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { ProductMobileCard, ProductTableRow } from '../components/ProductRowCard';
@@ -19,6 +16,8 @@ import { ProductMobileCard, ProductTableRow } from '../components/ProductRowCard
 const EXAMPLE_SEARCHES = ['ARS408-21', 'DMC544', 'Continental', 'Quectel', 'Vishay', '3DM-GX5-10'];
 
 export function HomePage() {
+  const { company: COMPANY, products: PRODUCTS, news: NEWS_ITEMS, vendors: VENDORS, getFeaturedProducts } = useContent();
+  const DISTRIBUTION_PARTNERS = VENDORS.filter((v) => v.featured);
   usePageMeta(
     'ООО «Компотрейд» — Поставка электронных компонентов, радаров и электроприводов',
     'B2B-поставки электронных компонентов, автомобильных радаров Continental, электроприводов BRUSA 400 В, модулей GPS/ГЛОНАСС Quectel, ИБИ LORD и оптики Lano Photonics. Екатеринбург, доставка по России.'

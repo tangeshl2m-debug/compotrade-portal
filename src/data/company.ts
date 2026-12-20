@@ -4,7 +4,37 @@ export interface PhoneEntry {
   href: string;
 }
 
-export const COMPANY = {
+export interface CompanyBankDetails {
+  bankName: string;
+  settlementAccount: string;
+  correspondentAccount: string;
+  bik: string;
+}
+
+export interface CompanyConfig {
+  legalName: string;
+  shortName: string;
+  brandEn: string;
+  tagline: string;
+  foundedYear: number;
+  currentYear: number;
+  inn: string;
+  kpp: string;
+  ogrn: string;
+  okpo: string;
+  city: string;
+  addressShort: string;
+  addressFull: string;
+  workingHours: string;
+  workingDaysOff: string;
+  email: string;
+  phones: PhoneEntry[];
+  yandexMapUrl: string;
+  bankUpdateRequired: boolean;
+  bankDetails: CompanyBankDetails;
+}
+
+export const COMPANY: CompanyConfig = {
   legalName: 'ООО «КОМПОТРЕЙД»',
   shortName: 'Компотрейд',
   brandEn: 'COMPOTRADE',
@@ -32,12 +62,12 @@ export const COMPANY = {
       display: '+7 (343) 371-98-66',
       href: 'tel:+73433719866',
     },
-  ] as PhoneEntry[],
+  ],
   yandexMapUrl:
     'https://yandex.ru/map-widget/v1/?lang=ru_RU&scroll=false&source=constructor-api&um=constructor%3A160ad1a2b1773775862577e9f35e2a5376b61e0edfa70b33818689ac065562d0',
   /**
    * TODO: Перед публикацией на боевом домене укажите актуальные банковские реквизиты
-   * и переключите `bankUpdateRequired` в `false`.
+   * (или введите их через админ-панель /admin) и переключите `bankUpdateRequired` в `false`.
    * Прежний банк (ПАО Банка «ФК Открытие») реорганизован и скрыт из публичного отображения.
    */
   bankUpdateRequired: true,

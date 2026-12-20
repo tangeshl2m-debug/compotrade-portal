@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
-import { COMPANY } from '../data/company';
+import { useContent } from '../context/ContentContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 
 export function PrivacyPage() {
+  const { company: COMPANY } = useContent();
   usePageMeta(
     'Политика конфиденциальности (152-ФЗ) — ООО «Компотрейд»',
     'Политика в отношении обработки персональных данных пользователей сайта compotrade.ru в соответствии с Федеральным законом № 152-ФЗ.'

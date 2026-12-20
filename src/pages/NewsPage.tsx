@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
 import { FileText } from 'lucide-react';
-import { NEWS_ITEMS } from '../data/news';
+import { useContent } from '../context/ContentContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 
 export function NewsPage() {
+  const { news: NEWS_ITEMS } = useContent();
   usePageMeta(
     'Новости и новинки поставок — ООО «Компотрейд»',
     'Актуальные новости поставок, новые бренды и линейки электронных компонентов: Lano Photonics, GFUVE, Taitien Electronics.'

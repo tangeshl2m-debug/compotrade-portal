@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useRfq } from '../context/RfqContext';
-import { COMPANY } from '../data/company';
+import { useContent } from '../context/ContentContext';
 import { validateInn } from '../utils/inn';
 
 interface SubmittedInfo {
@@ -26,6 +26,7 @@ const ALLOWED_EXTENSIONS = ['.xlsx', '.xls', '.csv', '.pdf', '.txt'];
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export function RfqDrawer() {
+  const { company: COMPANY } = useContent();
   const {
     items,
     history,

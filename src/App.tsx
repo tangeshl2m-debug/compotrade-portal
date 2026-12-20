@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import {
   BrowserRouter,
   Navigate,
@@ -7,6 +7,7 @@ import {
   useLocation,
   useParams,
 } from 'react-router-dom';
+import { ContentProvider, useContent } from './context/ContentContext';
 import { RfqProvider } from './context/RfqContext';
 import { CompareProvider } from './context/CompareContext';
 import { Header } from './components/Header';
@@ -27,7 +28,10 @@ import { ContactsPage } from './pages/ContactsPage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { LEGACY_CATEGORY_REDIRECTS } from './data/categories';
-import { PRODUCTS } from './data/products';
+
+const AdminPage = lazy(() =>
+  import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
+);
 
 function ScrollToTop() {
   const { pathname, search } = useLocation();
@@ -47,10 +51,11 @@ function LegacyCategoryOrSlug() {
 }
 
 function LegacyProductRedirect() {
+  const { products } = useContent();
   const { legacyProductId } = useParams<{ legacyProductId: string }>();
   const numericId = legacyProductId ? parseInt(legacyProductId, 10) : NaN;
   const matched = Number.isFinite(numericId)
-    ? PRODUCTS.find((p) => p.legacyId === numericId)
+    ? products.find((p) => p.legacyId === numericId)
     : undefined;
   if (matched) {
     return <Navigate to={`/product/${matched.slug}`} replace />;
@@ -63,39 +68,50 @@ export function App() {
     import.meta.env.BASE_URL === '/' ? '/' : import.meta.env.BASE_URL.replace(/\/$/, '');
 
   return (
-    <RfqProvider>
-      <CompareProvider>
-        <BrowserRouter basename={routerBase}>
-          <ScrollToTop />
-          <div className="min-h-screen flex flex-col bg-[#F6F7FA] text-[#0F172A]">
-            <Header />
-            <main className="flex-1">
-              <Routes>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/catalog" element={<CatalogPage />} />
-                <Route path="/catalog/:categorySlug" element={<LegacyCategoryOrSlug />} />
-                <Route path="/catalog/:legacyCatId/:legacyProductId" element={<LegacyProductRedirect />} />
-                <Route path="/product/:slug" element={<ProductPage />} />
-                <Route path="/vendors" element={<VendorsPage />} />
-                <Route path="/proizvoditeli" element={<Navigate to="/vendors" replace />} />
-                <Route path="/bom" element={<BomPage />} />
-                <Route path="/compare" element={<ComparePage />} />
-                <Route path="/delivery" element={<DeliveryPage />} />
-                <Route path="/news" element={<NewsPage />} />
-                <Route path="/about" element={<AboutPage />} />
-                <Route path="/contacts" element={<ContactsPage />} />
-                <Route path="/privacy" element={<PrivacyPage />} />
-                <Route path="*" element={<NotFoundPage />} />
-              </Routes>
-            </main>
-            <Footer />
-            <CompareBar />
-            <RfqDrawer />
-            <Toast />
-          </div>
-        </BrowserRouter>
-      </CompareProvider>
-    </RfqProvider>
+    <ContentProvider>
+      <RfqProvider>
+        <CompareProvider>
+          <BrowserRouter basename={routerBase}>
+            <ScrollToTop />
+            <div className="min-h-screen flex flex-col bg-[#F6F7FA] text-[#0F172A]">
+              <Header />
+              <main className="flex-1">
+                <Suspense
+                  fallback={
+                    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-16 text-sm text-[#475569]">
+                      Загрузка раздела...
+                    </div>
+                  }
+                >
+                  <Routes>
+                    <Route path="/" element={<HomePage />} />
+                    <Route path="/catalog" element={<CatalogPage />} />
+                    <Route path="/catalog/:categorySlug" element={<LegacyCategoryOrSlug />} />
+                    <Route path="/catalog/:legacyCatId/:legacyProductId" element={<LegacyProductRedirect />} />
+                    <Route path="/product/:slug" element={<ProductPage />} />
+                    <Route path="/vendors" element={<VendorsPage />} />
+                    <Route path="/proizvoditeli" element={<Navigate to="/vendors" replace />} />
+                    <Route path="/bom" element={<BomPage />} />
+                    <Route path="/compare" element={<ComparePage />} />
+                    <Route path="/delivery" element={<DeliveryPage />} />
+                    <Route path="/news" element={<NewsPage />} />
+                    <Route path="/about" element={<AboutPage />} />
+                    <Route path="/contacts" element={<ContactsPage />} />
+                    <Route path="/privacy" element={<PrivacyPage />} />
+                    <Route path="/admin" element={<AdminPage />} />
+                    <Route path="*" element={<NotFoundPage />} />
+                  </Routes>
+                </Suspense>
+              </main>
+              <Footer />
+              <CompareBar />
+              <RfqDrawer />
+              <Toast />
+            </div>
+          </BrowserRouter>
+        </CompareProvider>
+      </RfqProvider>
+    </ContentProvider>
   );
 }
 

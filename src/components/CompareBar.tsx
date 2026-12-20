@@ -2,11 +2,12 @@ import { Link, useLocation } from 'react-router-dom';
 import { Scale, X } from 'lucide-react';
 import { useCompare } from '../context/CompareContext';
 import { useRfq } from '../context/RfqContext';
-import { getProductBySlug } from '../data/products';
+import { useContent } from '../context/ContentContext';
 
 export function CompareBar() {
   const { slugs, removeCompare, clearCompare } = useCompare();
   const { isDrawerOpen } = useRfq();
+  const { getProductBySlug } = useContent();
   const { pathname } = useLocation();
   if (slugs.length === 0 || pathname === '/compare' || isDrawerOpen) return null;
 

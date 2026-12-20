@@ -36,7 +36,19 @@ npm run preview
    - при необходимости `telegram_bot_token` и `telegram_chat_id`;
    - при необходимости `smartcaptcha_server_key`.
 4. Настройте nginx по примеру [deploy/nginx.conf.example](deploy/nginx.conf.example) и выпустите бесплатный SSL-сертификат Let's Encrypt (`certbot --nginx -d compotrade.ru -d www.compotrade.ru`).
-5. Обновите банковские реквизиты в [src/data/company.ts](src/data/company.ts) (после ухода банка «ФК Открытие» устаревшие реквизиты скрыты из публичного показа; задайте новые и переключите `bankUpdateRequired: false`).
+5. **Настройка админ-панели (`/admin`):**
+   - Сгенерируйте хеш пароля на сервере:
+     ```bash
+     php -r "echo password_hash('НАДЁЖНЫЙ_ПАРОЛЬ', PASSWORD_DEFAULT) . PHP_EOL;"
+     ```
+   - Впишите полученный хеш в `admin_password_hash` внутри `dist/api/config.php`.
+   - Создайте папки с правами записи для веб-сервера:
+     ```bash
+     mkdir -p /var/www/compotrade.ru/dist/api/storage /var/www/compotrade.ru/dist/uploads
+     chown -R www-data:www-data /var/www/compotrade.ru/dist/api/storage /var/www/compotrade.ru/dist/uploads
+     ```
+   - После входа в `https://www.compotrade.ru/admin` администратор может добавлять/править товары, новости, бренды, банковские реквизиты, загружать фото/PDF и импортировать прайс-листы Excel/CSV. Все изменения атомарно сохраняются в `api/storage/content.json` с резервной копией `content.backup.json`.
+6. Обновите банковские реквизиты через `/admin` (вкладка «Компания») или в [src/data/company.ts](src/data/company.ts) (переключите `bankUpdateRequired: false`).
 
 ## Где редактировать данные
 

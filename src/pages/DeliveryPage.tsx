@@ -7,10 +7,11 @@ import {
   ShieldCheck,
   Truck,
 } from 'lucide-react';
-import { COMPANY } from '../data/company';
+import { useContent } from '../context/ContentContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 
 export function DeliveryPage() {
+  const { company: COMPANY } = useContent();
   usePageMeta(
     'Оплата и доставка — ООО «Компотрейд»',
     'Условия работы с юридическими лицами: безналичный расчёт с НДС, ЭДО (Диадок / СБИС), сроки поставки, доставка транспортными компаниями по РФ и самовывоз в Екатеринбурге.'
