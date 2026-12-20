@@ -138,6 +138,7 @@ $contact = cleanText((string)($_POST['contact'] ?? ''), 150);
 $phone = cleanText((string)($_POST['phone'] ?? ''), 50);
 $email = cleanText((string)($_POST['email'] ?? ''), 150);
 $comment = cleanText((string)($_POST['comment'] ?? ''), 4000);
+$allowAnalogs = ((string)($_POST['allow_analogs'] ?? '0')) === '1';
 
 if ($contact === '' || $phone === '') {
     respond(400, false, 'Заполните обязательные поля: Контактное лицо и Телефон.');
@@ -225,6 +226,9 @@ if ($email !== '') {
     $lines[] = "Email: {$email}";
 }
 $lines[] = "Согласие 152-ФЗ: получено";
+if ($type === 'rfq') {
+    $lines[] = 'Подбор аналогов: ' . ($allowAnalogs ? 'да, рассмотрю замены' : 'только оригинал');
+}
 
 if (!empty($items)) {
     $lines[] = '';

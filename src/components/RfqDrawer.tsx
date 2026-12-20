@@ -4,14 +4,17 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  History,
   Paperclip,
   Plus,
+  RotateCcw,
   Send,
   Trash2,
   X,
 } from 'lucide-react';
 import { useRfq } from '../context/RfqContext';
 import { COMPANY } from '../data/company';
+import { validateInn } from '../utils/inn';
 
 interface SubmittedInfo {
   requestId: string;
@@ -25,12 +28,19 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export function RfqDrawer() {
   const {
     items,
+    history,
+    attachedFile,
+    allowAnalogs,
     isDrawerOpen,
     closeDrawer,
+    setAttachedFile,
+    setAllowAnalogs,
     updateQuantity,
     removeItem,
     clearItems,
     addCustomPart,
+    recordSubmittedRequest,
+    restoreFromHistory,
     exportCsv,
     copySummaryText,
   } = useRfq();
@@ -46,12 +56,14 @@ export function RfqDrawer() {
   const [comment, setComment] = useState('');
   const [consent, setConsent] = useState(false);
   const [honeypot, setHoneypot] = useState('');
-  const [bomFile, setBomFile] = useState<File | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState<SubmittedInfo | null>(null);
   const openedAtRef = useRef<number>(Date.now());
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const innStatus = validateInn(inn);
 
   useEffect(() => {
     if (isDrawerOpen) {
@@ -97,19 +109,23 @@ export function RfqDrawer() {
       return;
     }
     setError(null);
-    setBomFile(file);
+    setAttachedFile(file);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    if (items.length === 0 && !bomFile && !comment.trim()) {
+    if (items.length === 0 && !attachedFile && !comment.trim()) {
       setError('Добавьте хотя бы одну позицию, прикрепите файл спецификации или опишите запрос.');
       return;
     }
     if (!org.trim() || !contact.trim() || !phone.trim()) {
       setError('Заполните обязательные поля: Организация, Контактное лицо и Телефон.');
+      return;
+    }
+    if (innStatus.status === 'invalid' || innStatus.status === 'incomplete') {
+      setError(innStatus.message ?? 'Проверьте корректность ИНН.');
       return;
     }
     if (!consent) {
@@ -121,17 +137,18 @@ export function RfqDrawer() {
     const formData = new FormData();
     formData.append('type', 'rfq');
     formData.append('organization', org.trim());
-    formData.append('inn', inn.trim());
+    formData.append('inn', inn.replace(/\D/g, ''));
     formData.append('contact', contact.trim());
     formData.append('phone', phone.trim());
     formData.append('email', email.trim());
     formData.append('comment', comment.trim());
+    formData.append('allow_analogs', allowAnalogs ? '1' : '0');
     formData.append('consent', consent ? '1' : '0');
     formData.append('website', honeypot);
     formData.append('elapsed_ms', String(Date.now() - openedAtRef.current));
     formData.append('items', JSON.stringify(items));
-    if (bomFile) {
-      formData.append('bom_file', bomFile);
+    if (attachedFile) {
+      formData.append('bom_file', attachedFile);
     }
 
     try {
@@ -144,8 +161,10 @@ export function RfqDrawer() {
       if (response.ok && contentType.includes('application/json')) {
         const data = (await response.json()) as { ok?: boolean; requestId?: string; message?: string };
         if (data.ok) {
+          const reqId = data.requestId ?? `CT-${Date.now().toString().slice(-6)}`;
+          recordSubmittedRequest(reqId);
           setSubmitted({
-            requestId: data.requestId ?? `CT-${Date.now().toString().slice(-6)}`,
+            requestId: reqId,
             mode: 'server',
             message: 'Запрос КП отправлен отделу продаж ООО «Компотрейд».',
           });
@@ -155,13 +174,14 @@ export function RfqDrawer() {
         throw new Error(data.message ?? 'Сервер отклонил заявку.');
       }
 
-      // If running under vite dev/preview where PHP endpoint returns 404 or static file
       if (response.status === 404 || response.status === 405 || !contentType.includes('application/json')) {
+        const reqId = `DEMO-${Date.now().toString().slice(-6)}`;
+        recordSubmittedRequest(reqId);
         setSubmitted({
-          requestId: `DEMO-${Date.now().toString().slice(-6)}`,
+          requestId: reqId,
           mode: 'preview',
           message:
-            'Локальный режим предпросмотра: PHP-обработчик /api/rfq.php не подключён. На боевом сервере заявка автоматически уйдёт на email и в Telegram.',
+            'Демо-режим (без PHP-бэкенда): заявка сохранена в историю запросов. На боевом сервере она автоматически уйдёт на email и в Telegram.',
         });
         setIsSubmitting(false);
         return;
@@ -178,14 +198,18 @@ export function RfqDrawer() {
   const resetForm = () => {
     setSubmitted(null);
     clearItems();
-    setBomFile(null);
     setComment('');
     setConsent(false);
     closeDrawer();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Запрос коммерческого предложения">
+    <div
+      className="fixed inset-0 z-50 flex justify-end print:hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Запрос коммерческого предложения"
+    >
       <div className="fixed inset-0 bg-[#0F172A]/45" onClick={closeDrawer} />
 
       <div className="relative w-full max-w-[540px] bg-white h-full shadow-2xl flex flex-col">
@@ -199,17 +223,34 @@ export function RfqDrawer() {
               Позиций в списке: {items.length}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={closeDrawer}
-            aria-label="Закрыть панель запроса КП"
-            className="w-9 h-9 inline-flex items-center justify-center rounded border border-[#DDE2EC] bg-white text-[#475569] hover:text-[#0F172A] cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            {history.length > 0 && !submitted && (
+              <button
+                type="button"
+                onClick={() => setShowHistory((v) => !v)}
+                className={`h-9 px-2.5 rounded border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                  showHistory
+                    ? 'bg-[#EEF2FB] border-[#102A83] text-[#102A83]'
+                    : 'bg-white border-[#DDE2EC] text-[#475569] hover:text-[#102A83]'
+                }`}
+                title="История запросов"
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>{history.length}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={closeDrawer}
+              aria-label="Закрыть панель запроса КП"
+              className="w-9 h-9 inline-flex items-center justify-center rounded border border-[#DDE2EC] bg-white text-[#475569] hover:text-[#0F172A] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto eng-scroll p-5 space-y-6">
+        <div className="flex-1 overflow-y-auto eng-scroll p-5 space-y-5">
           {submitted ? (
             <div className="space-y-4">
               <div className="p-4 rounded-md bg-emerald-50 border border-emerald-200 flex gap-3">
@@ -265,6 +306,43 @@ export function RfqDrawer() {
             </div>
           ) : (
             <>
+              {/* Recent history panel */}
+              {showHistory && history.length > 0 && (
+                <section className="p-3 rounded-md bg-[#F6F7FA] border border-[#DDE2EC] space-y-2">
+                  <div className="text-xs font-semibold text-[#0F172A]">
+                    Недавние запросы (повтор в 1 клик)
+                  </div>
+                  <ul className="space-y-2">
+                    {history.map((entry) => (
+                      <li
+                        key={entry.id}
+                        className="p-2.5 rounded bg-white border border-[#DDE2EC] flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-mono font-semibold text-[#102A83]">
+                            {entry.requestId}
+                          </div>
+                          <div className="text-[#64748B]">
+                            {entry.displayDate} · {entry.items.length} поз.
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            restoreFromHistory(entry.id);
+                            setShowHistory(false);
+                          }}
+                          className="h-7 px-2.5 rounded border border-[#102A83] text-[#102A83] hover:bg-[#EEF2FB] font-medium inline-flex items-center gap-1 cursor-pointer shrink-0"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          Повторить
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
               {/* Item list */}
               <section className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -293,10 +371,10 @@ export function RfqDrawer() {
                 {items.length === 0 ? (
                   <div className="p-4 rounded-md bg-[#F6F7FA] border border-dashed border-[#C4CCDC] text-sm text-[#475569]">
                     Список пока пуст. Добавьте позиции из каталога, введите артикул ниже или
-                    прикрепите готовый файл спецификации (BOM).
+                    прикрепите файл спецификации (BOM).
                   </div>
                 ) : (
-                  <ul className="divide-y divide-[#DDE2EC] border border-[#DDE2EC] rounded-md bg-white">
+                  <ul className="divide-y divide-[#DDE2EC] border border-[#DDE2EC] rounded-md bg-white max-h-[240px] overflow-y-auto eng-scroll">
                     {items.map((item) => (
                       <li key={item.id} className="p-3 flex items-center justify-between gap-3">
                         <div className="min-w-0">
@@ -354,13 +432,26 @@ export function RfqDrawer() {
                     Добавить
                   </button>
                 </form>
+
+                {/* Allow analogs toggle */}
+                <label className="flex items-start gap-2.5 text-xs text-[#334155] p-2.5 rounded bg-[#F6F7FA] border border-[#DDE2EC] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={allowAnalogs}
+                    onChange={(e) => setAllowAnalogs(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 rounded accent-[#102A83] shrink-0"
+                  />
+                  <span>
+                    Рассмотрю аналоги и функциональные замены при отсутствии или долгом сроке
+                    поставки оригинала.
+                  </span>
+                </label>
               </section>
 
               {/* Contact form */}
               <form onSubmit={handleSubmit} className="space-y-4 border-t border-[#DDE2EC] pt-5" noValidate>
                 <h3 className="text-sm font-semibold text-[#0F172A]">Контакты для выставления КП</h3>
 
-                {/* Anti-spam honeypot */}
                 <input
                   type="text"
                   name="website"
@@ -395,11 +486,31 @@ export function RfqDrawer() {
                       id="rfq-inn"
                       type="text"
                       inputMode="numeric"
+                      maxLength={12}
                       value={inn}
-                      onChange={(e) => setInn(e.target.value)}
-                      placeholder="6671000000"
-                      className="w-full h-9 px-3 text-sm font-mono border border-[#C4CCDC] rounded bg-white focus:border-[#102A83] focus:outline-none"
+                      onChange={(e) => setInn(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                      placeholder="6671196874"
+                      className={`w-full h-9 px-3 text-sm font-mono border rounded bg-white focus:outline-none ${
+                        innStatus.status === 'valid_ul' || innStatus.status === 'valid_ip'
+                          ? 'border-emerald-500 focus:border-emerald-600'
+                          : innStatus.status === 'invalid'
+                          ? 'border-red-500 focus:border-red-600'
+                          : 'border-[#C4CCDC] focus:border-[#102A83]'
+                      }`}
                     />
+                    {innStatus.message && (
+                      <p
+                        className={`mt-1 text-[11px] ${
+                          innStatus.status === 'valid_ul' || innStatus.status === 'valid_ip'
+                            ? 'text-emerald-700'
+                            : innStatus.status === 'invalid'
+                            ? 'text-red-700'
+                            : 'text-[#64748B]'
+                        }`}
+                      >
+                        {innStatus.message}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -450,15 +561,15 @@ export function RfqDrawer() {
 
                 <div>
                   <label htmlFor="rfq-comment" className="block text-xs font-medium text-[#334155] mb-1">
-                    Комментарий, сроки или аналоги
+                    Комментарий или желаемые сроки
                   </label>
                   <textarea
                     id="rfq-comment"
-                    rows={3}
+                    rows={2}
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
-                    placeholder="Укажите желаемые сроки поставки, допустимость замен или город доставки"
-                    className="w-full p-3 text-sm border border-[#C4CCDC] rounded bg-white focus:border-[#102A83] focus:outline-none resize-y"
+                    placeholder="Город доставки, требования к документам или срокам"
+                    className="w-full p-2.5 text-sm border border-[#C4CCDC] rounded bg-white focus:border-[#102A83] focus:outline-none resize-y"
                   />
                 </div>
 
@@ -475,20 +586,24 @@ export function RfqDrawer() {
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-2 text-xs font-medium text-[#102A83] hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-2 text-xs font-medium text-[#102A83] hover:underline cursor-pointer min-w-0"
                     >
-                      <Paperclip className="w-4 h-4" />
-                      {bomFile ? bomFile.name : 'Прикрепить спецификацию (XLSX, CSV, PDF, до 10 МБ)'}
+                      <Paperclip className="w-4 h-4 shrink-0" />
+                      <span className="truncate">
+                        {attachedFile
+                          ? attachedFile.name
+                          : 'Прикрепить спецификацию (XLSX, CSV, PDF, до 10 МБ)'}
+                      </span>
                     </button>
-                    {bomFile && (
+                    {attachedFile && (
                       <button
                         type="button"
                         onClick={() => {
-                          setBomFile(null);
+                          setAttachedFile(null);
                           if (fileInputRef.current) fileInputRef.current.value = '';
                         }}
                         aria-label="Удалить файл"
-                        className="text-[#64748B] hover:text-red-700 cursor-pointer"
+                        className="text-[#64748B] hover:text-red-700 cursor-pointer shrink-0"
                       >
                         <X className="w-4 h-4" />
                       </button>

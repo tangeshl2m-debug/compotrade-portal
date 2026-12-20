@@ -8,15 +8,19 @@ import {
   useParams,
 } from 'react-router-dom';
 import { RfqProvider } from './context/RfqContext';
+import { CompareProvider } from './context/CompareContext';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { RfqDrawer } from './components/RfqDrawer';
+import { CompareBar } from './components/CompareBar';
 import { Toast } from './components/Toast';
 import { HomePage } from './pages/HomePage';
 import { CatalogPage } from './pages/CatalogPage';
 import { ProductPage } from './pages/ProductPage';
 import { VendorsPage } from './pages/VendorsPage';
 import { BomPage } from './pages/BomPage';
+import { ComparePage } from './pages/ComparePage';
+import { DeliveryPage } from './pages/DeliveryPage';
 import { NewsPage } from './pages/NewsPage';
 import { AboutPage } from './pages/AboutPage';
 import { ContactsPage } from './pages/ContactsPage';
@@ -60,32 +64,37 @@ export function App() {
 
   return (
     <RfqProvider>
-      <BrowserRouter basename={routerBase}>
-        <ScrollToTop />
-        <div className="min-h-screen flex flex-col bg-[#F6F7FA] text-[#0F172A]">
-          <Header />
-          <main className="flex-1">
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/catalog" element={<CatalogPage />} />
-              <Route path="/catalog/:categorySlug" element={<LegacyCategoryOrSlug />} />
-              <Route path="/catalog/:legacyCatId/:legacyProductId" element={<LegacyProductRedirect />} />
-              <Route path="/product/:slug" element={<ProductPage />} />
-              <Route path="/vendors" element={<VendorsPage />} />
-              <Route path="/proizvoditeli" element={<Navigate to="/vendors" replace />} />
-              <Route path="/bom" element={<BomPage />} />
-              <Route path="/news" element={<NewsPage />} />
-              <Route path="/about" element={<AboutPage />} />
-              <Route path="/contacts" element={<ContactsPage />} />
-              <Route path="/privacy" element={<PrivacyPage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
-          </main>
-          <Footer />
-          <RfqDrawer />
-          <Toast />
-        </div>
-      </BrowserRouter>
+      <CompareProvider>
+        <BrowserRouter basename={routerBase}>
+          <ScrollToTop />
+          <div className="min-h-screen flex flex-col bg-[#F6F7FA] text-[#0F172A]">
+            <Header />
+            <main className="flex-1">
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/catalog" element={<CatalogPage />} />
+                <Route path="/catalog/:categorySlug" element={<LegacyCategoryOrSlug />} />
+                <Route path="/catalog/:legacyCatId/:legacyProductId" element={<LegacyProductRedirect />} />
+                <Route path="/product/:slug" element={<ProductPage />} />
+                <Route path="/vendors" element={<VendorsPage />} />
+                <Route path="/proizvoditeli" element={<Navigate to="/vendors" replace />} />
+                <Route path="/bom" element={<BomPage />} />
+                <Route path="/compare" element={<ComparePage />} />
+                <Route path="/delivery" element={<DeliveryPage />} />
+                <Route path="/news" element={<NewsPage />} />
+                <Route path="/about" element={<AboutPage />} />
+                <Route path="/contacts" element={<ContactsPage />} />
+                <Route path="/privacy" element={<PrivacyPage />} />
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+            </main>
+            <Footer />
+            <CompareBar />
+            <RfqDrawer />
+            <Toast />
+          </div>
+        </BrowserRouter>
+      </CompareProvider>
     </RfqProvider>
   );
 }

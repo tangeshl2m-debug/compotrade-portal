@@ -62,6 +62,16 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/compare" className="text-[#94A3B8] hover:text-white transition-colors">
+                  Сравнение моделей
+                </Link>
+              </li>
+              <li>
+                <Link to="/delivery" className="text-[#94A3B8] hover:text-white transition-colors">
+                  Оплата и доставка
+                </Link>
+              </li>
+              <li>
                 <Link to="/news" className="text-[#94A3B8] hover:text-white transition-colors">
                   Новости и новинки
                 </Link>

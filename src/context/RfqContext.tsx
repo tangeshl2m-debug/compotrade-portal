@@ -2,21 +2,49 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import type { Product, RfqItem } from '../types/catalog';
 
 const STORAGE_KEY = 'compotrade_rfq_v1';
+const HISTORY_KEY = 'compotrade_rfq_history_v1';
+const MAX_HISTORY = 5;
+
+export interface RfqHistoryEntry {
+  id: string;
+  requestId: string;
+  dateIso: string;
+  displayDate: string;
+  items: RfqItem[];
+  allowAnalogs: boolean;
+}
 
 interface RfqContextValue {
   items: RfqItem[];
+  history: RfqHistoryEntry[];
+  attachedFile: File | null;
+  allowAnalogs: boolean;
   totalCount: number;
   totalUnits: number;
   isDrawerOpen: boolean;
   toastMessage: string | null;
   openDrawer: () => void;
   closeDrawer: () => void;
+  setAttachedFile: (file: File | null) => void;
+  setAllowAnalogs: (value: boolean) => void;
   addProduct: (product: Product, quantity?: number) => void;
   addCustomPart: (partNumber: string, quantity?: number, vendorName?: string, title?: string) => void;
-  addBulkItems: (rows: Array<{ partNumber: string; quantity: number; vendorName?: string; title?: string; productSlug?: string; isCustom?: boolean }>) => void;
+  addBulkItems: (
+    rows: Array<{
+      partNumber: string;
+      quantity: number;
+      vendorName?: string;
+      title?: string;
+      productSlug?: string;
+      isCustom?: boolean;
+    }>
+  ) => void;
   updateQuantity: (id: string, quantity: number) => void;
   removeItem: (id: string) => void;
   clearItems: () => void;
+  recordSubmittedRequest: (requestId: string) => void;
+  restoreFromHistory: (historyId: string) => void;
+  clearHistory: () => void;
   exportCsv: () => void;
   copySummaryText: () => Promise<boolean>;
   showToast: (msg: string) => void;
@@ -24,19 +52,24 @@ interface RfqContextValue {
 
 const RfqContext = createContext<RfqContextValue | undefined>(undefined);
 
-function loadInitialItems(): RfqItem[] {
+function loadJson<T>(key: string, fallback: T): T {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return (Array.isArray(parsed) ? parsed : fallback) as T;
   } catch {
-    return [];
+    return fallback;
   }
 }
 
 export function RfqProvider({ children }: { children: React.ReactNode }) {
-  const [items, setItems] = useState<RfqItem[]>(loadInitialItems);
+  const [items, setItems] = useState<RfqItem[]>(() => loadJson<RfqItem[]>(STORAGE_KEY, []));
+  const [history, setHistory] = useState<RfqHistoryEntry[]>(() =>
+    loadJson<RfqHistoryEntry[]>(HISTORY_KEY, [])
+  );
+  const [attachedFile, setAttachedFile] = useState<File | null>(null);
+  const [allowAnalogs, setAllowAnalogs] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -47,6 +80,14 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
       // Ignore storage quota errors
     }
   }, [items]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [history]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -168,6 +209,46 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
 
   const clearItems = useCallback(() => {
     setItems([]);
+    setAttachedFile(null);
+    setAllowAnalogs(false);
+  }, []);
+
+  const recordSubmittedRequest = useCallback(
+    (requestId: string) => {
+      if (items.length === 0) return;
+      const now = new Date();
+      const entry: RfqHistoryEntry = {
+        id: `hist-${now.getTime()}`,
+        requestId,
+        dateIso: now.toISOString(),
+        displayDate: now.toLocaleString('ru-RU', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        items: items.map((i) => ({ ...i })),
+        allowAnalogs,
+      };
+      setHistory((prev) => [entry, ...prev].slice(0, MAX_HISTORY));
+    },
+    [items, allowAnalogs]
+  );
+
+  const restoreFromHistory = useCallback(
+    (historyId: string) => {
+      const found = history.find((h) => h.id === historyId);
+      if (!found) return;
+      setItems(found.items.map((i) => ({ ...i })));
+      setAllowAnalogs(found.allowAnalogs);
+      showToast(`Загружен повтор запроса ${found.requestId}`);
+    },
+    [history, showToast]
+  );
+
+  const clearHistory = useCallback(() => {
+    setHistory([]);
   }, []);
 
   const exportCsv = useCallback(() => {
@@ -213,18 +294,26 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
     <RfqContext.Provider
       value={{
         items,
+        history,
+        attachedFile,
+        allowAnalogs,
         totalCount,
         totalUnits,
         isDrawerOpen,
         toastMessage,
         openDrawer: () => setIsDrawerOpen(true),
         closeDrawer: () => setIsDrawerOpen(false),
+        setAttachedFile,
+        setAllowAnalogs,
         addProduct,
         addCustomPart,
         addBulkItems,
         updateQuantity,
         removeItem,
         clearItems,
+        recordSubmittedRequest,
+        restoreFromHistory,
+        clearHistory,
         exportCsv,
         copySummaryText,
         showToast,

@@ -10,6 +10,8 @@
   <url><loc>https://www.compotrade.ru/catalog/pribory-i-optika</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
   <url><loc>https://www.compotrade.ru/vendors</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
   <url><loc>https://www.compotrade.ru/bom</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://www.compotrade.ru/compare</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://www.compotrade.ru/delivery</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://www.compotrade.ru/news</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
   <url><loc>https://www.compotrade.ru/about</loc><changefreq>yearly</changefreq><priority>0.6</priority></url>
   <url><loc>https://www.compotrade.ru/contacts</loc><changefreq>yearly</changefreq><priority>0.7</priority></url>

@@ -339,6 +339,41 @@ export function HomePage() {
         </div>
       </section>
 
+      {/* B2B Conditions Strip */}
+      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pb-12">
+        <div className="bg-white border border-[#DDE2EC] rounded-md p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div>
+            <div className="text-sm font-semibold text-[#0F172A]">Работа с юрлицами и НДС</div>
+            <p className="text-xs text-[#475569] mt-1 leading-relaxed">
+              Безналичный расчёт, УПД, ТОРГ-12, счёт-фактура и обмен документами по ЭДО.
+            </p>
+          </div>
+          <div>
+            <div className="text-sm font-semibold text-[#0F172A]">Доставка по всей России</div>
+            <p className="text-xs text-[#475569] mt-1 leading-relaxed">
+              Отгрузка со склада в Екатеринбурге за 1–2 дня через Деловые Линии, СДЭК, ПЭК.
+            </p>
+          </div>
+          <div>
+            <div className="text-sm font-semibold text-[#0F172A]">ESD-упаковка</div>
+            <p className="text-xs text-[#475569] mt-1 leading-relaxed">
+              Бережная антистатическая упаковка чувствительных микросхем и модулей.
+            </p>
+          </div>
+          <div className="flex flex-col justify-between gap-2">
+            <div>
+              <div className="text-sm font-semibold text-[#0F172A]">Подбор аналогов</div>
+              <p className="text-xs text-[#475569] mt-1 leading-relaxed">
+                Предложим доступные замены для снятых с производства позиций.
+              </p>
+            </div>
+            <Link to="/delivery" className="text-xs font-semibold text-[#102A83] hover:underline">
+              Подробнее об оплате и доставке
+            </Link>
+          </div>
+        </div>
+      </section>
+
       {/* Manufacturers Strip */}
       <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">

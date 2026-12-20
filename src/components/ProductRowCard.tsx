@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, FileText, Plus } from 'lucide-react';
+import { Check, FileText, Plus, Scale } from 'lucide-react';
 import type { Product } from '../types/catalog';
 import { useRfq } from '../context/RfqContext';
+import { useCompare } from '../context/CompareContext';
 import { formatRuNumber } from '../utils/search';
+import { resolveAssetUrl } from '../utils/assets';
 
 interface ProductRowProps {
   product: Product;
@@ -12,33 +14,59 @@ interface ProductRowProps {
 }
 
 export function ProductTableRow({ product }: ProductRowProps) {
-  const { addProduct, items } = useRfq();
+  const { addProduct, items, showToast } = useRfq();
+  const { isCompared, toggleCompare } = useCompare();
   const [qty, setQty] = useState<string>(String(product.moq ?? 1));
   const inRfq = items.find((i) => i.id === product.slug);
+  const compared = isCompared(product.slug);
   const topSpecs = Object.entries(product.specs).slice(0, 2);
+  const imgSrc = resolveAssetUrl(product.imageUrl);
 
   const handleAdd = () => {
     const parsed = parseInt(qty, 10);
     addProduct(product, Number.isFinite(parsed) && parsed > 0 ? parsed : 1);
   };
 
+  const handleCompare = () => {
+    const result = toggleCompare(product.slug);
+    if (result === 'limit') {
+      showToast('В сравнении максимум 4 позиции');
+    } else if (result === 'added') {
+      showToast(`Добавлено в сравнение: ${product.partNumber}`);
+    }
+  };
+
   return (
     <tr className="border-b border-[#DDE2EC] last:border-b-0 hover:bg-[#F8FAFC] transition-colors">
-      <td className="py-3.5 pl-4 pr-3 align-top w-[210px]">
-        <Link
-          to={`/product/${product.slug}`}
-          className="font-mono text-sm font-semibold text-[#102A83] hover:text-[#0B1E61] hover:underline break-words block"
-        >
-          {product.partNumber}
-        </Link>
-        <Link
-          to={`/catalog?vendor=${encodeURIComponent(product.vendorName)}`}
-          className="inline-block mt-1 text-xs font-medium text-[#475569] hover:text-[#102A83]"
-        >
-          {product.vendorName}
-        </Link>
+      <td className="py-3.5 pl-4 pr-3 align-top w-[235px]">
+        <div className="flex items-start gap-2.5">
+          {imgSrc && (
+            <Link
+              to={`/product/${product.slug}`}
+              className="w-11 h-11 rounded border border-[#E2E8F0] bg-white flex items-center justify-center p-0.5 shrink-0"
+              aria-hidden="true"
+              tabIndex={-1}
+            >
+              <img src={imgSrc} alt="" className="max-w-full max-h-full object-contain" loading="lazy" />
+            </Link>
+          )}
+          <div className="min-w-0">
+            <Link
+              to={`/product/${product.slug}`}
+              className="font-mono text-sm font-semibold text-[#102A83] hover:text-[#0B1E61] hover:underline break-words block"
+            >
+              {product.partNumber}
+            </Link>
+            <Link
+              to={`/catalog?vendor=${encodeURIComponent(product.vendorName)}`}
+              className="inline-block mt-0.5 text-xs font-medium text-[#475569] hover:text-[#102A83]"
+            >
+              {product.vendorName}
+            </Link>
+          </div>
+        </div>
       </td>
-      <td className="py-3.5 px-3 align-top min-w-[230px]">
+      <td className="py-3.5 px-3 align-top min-w-[215px]">
         <Link
           to={`/product/${product.slug}`}
           className="text-sm font-medium text-[#0F172A] hover:text-[#102A83] leading-snug block"
@@ -56,7 +84,7 @@ export function ProductTableRow({ product }: ProductRowProps) {
           </div>
         )}
       </td>
-      <td className="py-3.5 px-3 align-top w-[155px] whitespace-nowrap">
+      <td className="py-3.5 px-3 align-top w-[145px] whitespace-nowrap">
         {product.availabilityType === 'in_stock' ? (
           <div>
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2 py-0.5">
@@ -83,7 +111,7 @@ export function ProductTableRow({ product }: ProductRowProps) {
           </div>
         )}
       </td>
-      <td className="py-3.5 px-3 align-top w-[90px] whitespace-nowrap">
+      <td className="py-3.5 px-3 align-top w-[80px] whitespace-nowrap">
         {product.datasheetUrl ? (
           <a
             href={product.datasheetUrl}
@@ -99,8 +127,21 @@ export function ProductTableRow({ product }: ProductRowProps) {
           <span className="text-xs text-[#94A3B8]">по запросу</span>
         )}
       </td>
-      <td className="py-3.5 pl-3 pr-4 align-top w-[210px]">
-        <div className="flex items-center gap-2 justify-end">
+      <td className="py-3.5 pl-2 pr-4 align-top w-[240px]">
+        <div className="flex items-center gap-1.5 justify-end">
+          <button
+            type="button"
+            onClick={handleCompare}
+            title={compared ? 'Убрать из сравнения' : 'Добавить к сравнению'}
+            aria-label={compared ? `Убрать ${product.partNumber} из сравнения` : `Сравнить ${product.partNumber}`}
+            className={`w-8 h-8 rounded inline-flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${
+              compared
+                ? 'bg-[#FEF3C7] border-[#D97706] text-[#92400E]'
+                : 'bg-white border-[#C4CCDC] text-[#64748B] hover:border-[#102A83] hover:text-[#102A83]'
+            }`}
+          >
+            <Scale className="w-3.5 h-3.5" />
+          </button>
           <input
             type="number"
             min={1}
@@ -119,7 +160,7 @@ export function ProductTableRow({ product }: ProductRowProps) {
             }`}
           >
             {inRfq ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-            {inRfq ? `В запросе (${inRfq.quantity})` : 'В запрос КП'}
+            {inRfq ? `(${inRfq.quantity})` : 'В запрос КП'}
           </button>
         </div>
       </td>
@@ -128,36 +169,58 @@ export function ProductTableRow({ product }: ProductRowProps) {
 }
 
 export function ProductMobileCard({ product, categoryName }: ProductRowProps) {
-  const { addProduct, items } = useRfq();
+  const { addProduct, items, showToast } = useRfq();
+  const { isCompared, toggleCompare } = useCompare();
   const [qty, setQty] = useState<string>(String(product.moq ?? 1));
   const inRfq = items.find((i) => i.id === product.slug);
+  const compared = isCompared(product.slug);
   const topSpecs = Object.entries(product.specs).slice(0, 2);
+  const imgSrc = resolveAssetUrl(product.imageUrl);
 
   const handleAdd = () => {
     const parsed = parseInt(qty, 10);
     addProduct(product, Number.isFinite(parsed) && parsed > 0 ? parsed : 1);
   };
 
+  const handleCompare = () => {
+    const result = toggleCompare(product.slug);
+    if (result === 'limit') {
+      showToast('В сравнении максимум 4 позиции');
+    } else if (result === 'added') {
+      showToast(`Добавлено в сравнение: ${product.partNumber}`);
+    }
+  };
+
   return (
     <div className="bg-white border border-[#DDE2EC] rounded-md p-4">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <Link
-            to={`/product/${product.slug}`}
-            className="font-mono text-sm font-semibold text-[#102A83] hover:underline break-words block"
-          >
-            {product.partNumber}
-          </Link>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-[#475569]">
+        <div className="flex items-start gap-2.5 min-w-0">
+          {imgSrc && (
             <Link
-              to={`/catalog?vendor=${encodeURIComponent(product.vendorName)}`}
-              className="font-medium hover:text-[#102A83]"
+              to={`/product/${product.slug}`}
+              className="w-12 h-12 rounded border border-[#E2E8F0] bg-white flex items-center justify-center p-0.5 shrink-0"
+              aria-hidden="true"
+              tabIndex={-1}
             >
-              {product.vendorName}
+              <img src={imgSrc} alt="" className="max-w-full max-h-full object-contain" loading="lazy" />
             </Link>
-            {categoryName && (
-              <span className="text-[#64748B]">/ {categoryName}</span>
-            )}
+          )}
+          <div className="min-w-0">
+            <Link
+              to={`/product/${product.slug}`}
+              className="font-mono text-sm font-semibold text-[#102A83] hover:underline break-words block"
+            >
+              {product.partNumber}
+            </Link>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-[#475569]">
+              <Link
+                to={`/catalog?vendor=${encodeURIComponent(product.vendorName)}`}
+                className="font-medium hover:text-[#102A83]"
+              >
+                {product.vendorName}
+              </Link>
+              {categoryName && <span className="text-[#64748B]">/ {categoryName}</span>}
+            </div>
           </div>
         </div>
         {product.availabilityType === 'in_stock' ? (
@@ -192,7 +255,7 @@ export function ProductMobileCard({ product, categoryName }: ProductRowProps) {
       )}
 
       <div className="mt-3 pt-3 border-t border-[#EEF1F6] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           {product.datasheetUrl && (
             <a
               href={product.datasheetUrl}
@@ -204,11 +267,16 @@ export function ProductMobileCard({ product, categoryName }: ProductRowProps) {
               PDF
             </a>
           )}
-          {product.moq && (
-            <span className="text-[11px] text-[#64748B] tabular-nums">
-              MOQ {formatRuNumber(product.moq)}
-            </span>
-          )}
+          <button
+            type="button"
+            onClick={handleCompare}
+            className={`inline-flex items-center gap-1 text-xs font-medium cursor-pointer ${
+              compared ? 'text-[#B45309]' : 'text-[#475569] hover:text-[#102A83]'
+            }`}
+          >
+            <Scale className="w-3.5 h-3.5" />
+            {compared ? 'В сравн.' : 'Сравн.'}
+          </button>
         </div>
         <div className="flex items-center gap-1.5">
           <input
