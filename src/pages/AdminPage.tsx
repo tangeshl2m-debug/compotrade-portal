@@ -5,6 +5,7 @@ import {
   Database,
   ExternalLink,
   Factory,
+  Inbox,
   KeyRound,
   Lock,
   LogOut,
@@ -12,21 +13,43 @@ import {
   Newspaper,
   Package,
   Save,
+  UserPlus,
 } from 'lucide-react';
 import { useContent } from '../context/ContentContext';
+import { useOrders } from '../context/OrdersContext';
 import { usePageMeta } from '../hooks/usePageMeta';
+import { AdminOrdersTab } from '../components/admin/AdminOrdersTab';
 import { AdminProductsTab } from '../components/admin/AdminProductsTab';
 import { AdminNewsTab } from '../components/admin/AdminNewsTab';
 import { AdminVendorsTab } from '../components/admin/AdminVendorsTab';
 import { AdminCompanyTab } from '../components/admin/AdminCompanyTab';
 import { AdminBackupTab } from '../components/admin/AdminBackupTab';
 
-type TabKey = 'products' | 'news' | 'vendors' | 'company' | 'backup';
-type LoginMethod = 'password' | 'otp';
+type TabKey = 'orders' | 'products' | 'news' | 'vendors' | 'company' | 'backup';
+type LoginMethod = 'password' | 'otp' | 'register';
 
-// SHA-256 hash used only for static preview mode when PHP backend is absent.
+// SHA-256 fallback account used only in static preview mode (GitHub Pages without PHP).
 const STATIC_ADMIN_EMAIL = 'info@compotrade.ru';
 const STATIC_PASSWORD_SHA256 = '677998d46989c986b40d729ae1a7a981cd14456cb0b1d410a29cf6e1d3e890e4';
+const STATIC_ADMINS_KEY = 'compotrade_admin_users_v1';
+
+interface LocalAdminUser {
+  name: string;
+  email: string;
+  passwordHash: string;
+  createdAt: string;
+}
+
+function loadLocalAdmins(): LocalAdminUser[] {
+  try {
+    const raw = window.localStorage.getItem(STATIC_ADMINS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 async function sha256Hex(input: string): Promise<string> {
   const bytes = new TextEncoder().encode(input);
@@ -39,11 +62,13 @@ async function sha256Hex(input: string): Promise<string> {
 export function AdminPage() {
   usePageMeta(
     'Панель администратора — ООО «Компотрейд»',
-    'Закрытый раздел управления товарами, новостями, производителями и реквизитами ООО «Компотрейд».'
+    'Закрытый раздел управления заявками, товарами, новостями, производителями и реквизитами ООО «Компотрейд».'
   );
 
   const { mode: contentMode, hasLocalChanges, saveToServer, products, news, vendors } =
     useContent();
+  const { orders, newOrdersCount, loadServerOrders } = useOrders();
+
   const [authMode, setAuthMode] = useState<'checking' | 'server' | 'demo'>('checking');
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [adminEmailDisplay, setAdminEmailDisplay] = useState('');
@@ -55,10 +80,21 @@ export function AdminPage() {
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [otpInfo, setOtpInfo] = useState<string | null>(null);
+
+  // Registration state
+  const [regName, setRegName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regPassword2, setRegPassword2] = useState('');
+  const [regInvite, setRegInvite] = useState('');
+  const [regCodeSent, setRegCodeSent] = useState(false);
+  const [regCode, setRegCode] = useState('');
+  const [regInfo, setRegInfo] = useState<string | null>(null);
+
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isAuthBusy, setIsAuthBusy] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<TabKey>('products');
+  const [activeTab, setActiveTab] = useState<TabKey>('orders');
   const [banner, setBanner] = useState<{ msg: string; isError?: boolean } | null>(null);
   const [isSavingServer, setIsSavingServer] = useState(false);
 
@@ -99,6 +135,12 @@ export function AdminPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (isAuthenticated && authMode === 'server') {
+      void loadServerOrders();
+    }
+  }, [isAuthenticated, authMode, loadServerOrders]);
+
   const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
@@ -134,9 +176,16 @@ export function AdminPage() {
         return;
       }
 
-      // Static preview authentication (compares email + SHA-256 hash)
+      // Static preview: match default admin OR any admin registered in this browser
       const enteredHash = await sha256Hex(password);
-      if (cleanEmail === STATIC_ADMIN_EMAIL && enteredHash === STATIC_PASSWORD_SHA256) {
+      const localAdmins = loadLocalAdmins();
+      const matchedLocal = localAdmins.find(
+        (u) => u.email.toLowerCase() === cleanEmail && u.passwordHash === enteredHash
+      );
+      if (
+        matchedLocal ||
+        (cleanEmail === STATIC_ADMIN_EMAIL && enteredHash === STATIC_PASSWORD_SHA256)
+      ) {
         setAdminEmailDisplay(cleanEmail);
         setIsAuthenticated(true);
         setPassword('');
@@ -162,7 +211,7 @@ export function AdminPage() {
 
     if (authMode !== 'server') {
       setLoginError(
-        'Отправка одноразовых кодов на почту работает после размещения на PHP 8 сервере compotrade.ru. В режиме предпросмотра используйте вход по почте и паролю.'
+        'Отправка одноразовых кодов на почту работает после размещения на PHP 8 сервере compotrade.ru. В режиме предпросмотра используйте вход по почте и паролю или регистрацию.'
       );
       return;
     }
@@ -182,7 +231,7 @@ export function AdminPage() {
       }
       setOtpSent(true);
       setOtpInfo(
-        data.message ?? 'Если адрес совпадает с почтой администратора, на него отправлен 6-значный код.'
+        data.message ?? 'Если адрес зарегистрирован, на него отправлен 6-значный код.'
       );
     } catch {
       setLoginError('Ошибка соединения с сервером авторизации.');
@@ -231,6 +280,120 @@ export function AdminPage() {
     }
   };
 
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    setRegInfo(null);
+
+    const cleanName = regName.trim();
+    const cleanEmail = regEmail.trim().toLowerCase();
+    if (!cleanName || !cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setLoginError('Укажите имя и корректный адрес электронной почты.');
+      return;
+    }
+    if (regPassword.length < 8) {
+      setLoginError('Пароль должен содержать минимум 8 символов.');
+      return;
+    }
+    if (regPassword !== regPassword2) {
+      setLoginError('Введённые пароли не совпадают.');
+      return;
+    }
+
+    setIsAuthBusy(true);
+    try {
+      if (authMode === 'server') {
+        const res = await fetch('/api/admin.php?action=register_request', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: cleanName,
+            email: cleanEmail,
+            password: regPassword,
+            invite_code: regInvite.trim(),
+          }),
+        });
+        const data = (await res.json()) as { ok?: boolean; message?: string };
+        if (!res.ok || !data.ok) {
+          setLoginError(data.message ?? 'Не удалось начать регистрацию.');
+          return;
+        }
+        setRegCodeSent(true);
+        setRegInfo(data.message ?? `На ${cleanEmail} отправлен 6-значный код подтверждения.`);
+        return;
+      }
+
+      // Static preview registration stored locally in browser (SHA-256 hash)
+      const existing = loadLocalAdmins();
+      if (
+        cleanEmail === STATIC_ADMIN_EMAIL ||
+        existing.some((u) => u.email.toLowerCase() === cleanEmail)
+      ) {
+        setLoginError('Администратор с такой почтой уже зарегистрирован.');
+        return;
+      }
+      const passwordHash = await sha256Hex(regPassword);
+      const nextUsers: LocalAdminUser[] = [
+        ...existing,
+        { name: cleanName, email: cleanEmail, passwordHash, createdAt: new Date().toISOString() },
+      ];
+      window.localStorage.setItem(STATIC_ADMINS_KEY, JSON.stringify(nextUsers));
+      setAdminEmailDisplay(cleanEmail);
+      setIsAuthenticated(true);
+      setRegPassword('');
+      setRegPassword2('');
+      notify(`Аккаунт администратора ${cleanEmail} создан (предпросмотр).`);
+    } catch {
+      setLoginError('Ошибка при регистрации.');
+    } finally {
+      setIsAuthBusy(false);
+    }
+  };
+
+  const handleVerifyRegistration = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    const cleanEmail = regEmail.trim().toLowerCase();
+    const cleanCode = regCode.replace(/\D/g, '');
+    if (cleanCode.length !== 6) {
+      setLoginError('Введите 6-значный код подтверждения из письма.');
+      return;
+    }
+
+    setIsAuthBusy(true);
+    try {
+      const res = await fetch('/api/admin.php?action=register_verify', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail, code: cleanCode }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        csrfToken?: string;
+        email?: string;
+        message?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setLoginError(data.message ?? 'Неверный код подтверждения.');
+        return;
+      }
+      setCsrfToken(data.csrfToken ?? '');
+      setAdminEmailDisplay(data.email ?? cleanEmail);
+      setIsAuthenticated(true);
+      setRegCode('');
+      setRegCodeSent(false);
+      setRegPassword('');
+      setRegPassword2('');
+      notify('Почта подтверждена, аккаунт администратора создан.');
+    } catch {
+      setLoginError('Ошибка подтверждения регистрации.');
+    } finally {
+      setIsAuthBusy(false);
+    }
+  };
+
   const handleLogout = async () => {
     if (authMode === 'server') {
       await fetch('/api/admin.php?action=logout', {
@@ -269,30 +432,31 @@ export function AdminPage() {
               <Lock className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-[#0F172A]">Вход для администратора</h1>
+              <h1 className="text-xl font-bold text-[#0F172A]">Панель администратора</h1>
               <p className="text-xs text-[#64748B]">
-                Управление каталогом, новостями и реквизитами сайта
+                Управление заявками, каталогом, новостями и реквизитами
               </p>
             </div>
           </div>
 
-          {/* Login method switcher */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-md bg-[#F1F4F9] border border-[#DDE2EC]">
+          {/* 3-way auth switcher */}
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-md bg-[#F1F4F9] border border-[#DDE2EC]">
             <button
               type="button"
               onClick={() => {
                 setLoginMethod('password');
                 setLoginError(null);
                 setOtpInfo(null);
+                setRegInfo(null);
               }}
-              className={`h-8 rounded text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+              className={`h-8 rounded text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                 loginMethod === 'password'
                   ? 'bg-white text-[#102A83] shadow-sm'
                   : 'text-[#475569] hover:text-[#0F172A]'
               }`}
             >
-              <KeyRound className="w-3.5 h-3.5" />
-              Почта и пароль
+              <KeyRound className="w-3 h-3 shrink-0" />
+              <span>Вход</span>
             </button>
             <button
               type="button"
@@ -300,19 +464,37 @@ export function AdminPage() {
                 setLoginMethod('otp');
                 setLoginError(null);
                 setOtpInfo(null);
+                setRegInfo(null);
               }}
-              className={`h-8 rounded text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+              className={`h-8 rounded text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                 loginMethod === 'otp'
                   ? 'bg-white text-[#102A83] shadow-sm'
                   : 'text-[#475569] hover:text-[#0F172A]'
               }`}
             >
-              <Mail className="w-3.5 h-3.5" />
-              Код на почту
+              <Mail className="w-3 h-3 shrink-0" />
+              <span>По коду</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLoginMethod('register');
+                setLoginError(null);
+                setOtpInfo(null);
+                setRegInfo(null);
+              }}
+              className={`h-8 rounded text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                loginMethod === 'register'
+                  ? 'bg-white text-[#102A83] shadow-sm'
+                  : 'text-[#475569] hover:text-[#0F172A]'
+              }`}
+            >
+              <UserPlus className="w-3 h-3 shrink-0" />
+              <span>Регистрация</span>
             </button>
           </div>
 
-          {loginMethod === 'password' ? (
+          {loginMethod === 'password' && (
             <form onSubmit={handlePasswordLogin} className="space-y-4">
               <div>
                 <label htmlFor="admin-email" className="block text-xs font-medium text-[#334155] mb-1">
@@ -360,7 +542,9 @@ export function AdminPage() {
                 {isAuthBusy ? 'Проверка...' : 'Войти'}
               </button>
             </form>
-          ) : (
+          )}
+
+          {loginMethod === 'otp' && (
             <div className="space-y-4">
               <form onSubmit={handleRequestOtp} className="space-y-3">
                 <div>
@@ -429,6 +613,160 @@ export function AdminPage() {
             </div>
           )}
 
+          {loginMethod === 'register' && (
+            <div className="space-y-4">
+              {!regCodeSent ? (
+                <form onSubmit={handleRegisterSubmit} className="space-y-3">
+                  <div>
+                    <label htmlFor="reg-name" className="block text-xs font-medium text-[#334155] mb-1">
+                      Имя / ФИО <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      id="reg-name"
+                      type="text"
+                      required
+                      value={regName}
+                      onChange={(e) => setRegName(e.target.value)}
+                      placeholder="Иван Петров"
+                      className="w-full h-9 px-3 text-sm border border-[#C4CCDC] rounded focus:border-[#102A83] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="reg-email" className="block text-xs font-medium text-[#334155] mb-1">
+                      Электронная почта <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      id="reg-email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      value={regEmail}
+                      onChange={(e) => setRegEmail(e.target.value)}
+                      placeholder="manager@compotrade.ru"
+                      className="w-full h-9 px-3 text-sm border border-[#C4CCDC] rounded focus:border-[#102A83] focus:outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label htmlFor="reg-pass" className="block text-xs font-medium text-[#334155] mb-1">
+                        Пароль (от 8) <span className="text-red-600">*</span>
+                      </label>
+                      <input
+                        id="reg-pass"
+                        type="password"
+                        autoComplete="new-password"
+                        required
+                        minLength={8}
+                        value={regPassword}
+                        onChange={(e) => setRegPassword(e.target.value)}
+                        className="w-full h-9 px-3 text-sm border border-[#C4CCDC] rounded focus:border-[#102A83] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="reg-pass2" className="block text-xs font-medium text-[#334155] mb-1">
+                        Повтор пароля <span className="text-red-600">*</span>
+                      </label>
+                      <input
+                        id="reg-pass2"
+                        type="password"
+                        autoComplete="new-password"
+                        required
+                        minLength={8}
+                        value={regPassword2}
+                        onChange={(e) => setRegPassword2(e.target.value)}
+                        className="w-full h-9 px-3 text-sm border border-[#C4CCDC] rounded focus:border-[#102A83] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  {authMode === 'server' && (
+                    <div>
+                      <label htmlFor="reg-invite" className="block text-xs font-medium text-[#334155] mb-1">
+                        Код приглашения
+                      </label>
+                      <input
+                        id="reg-invite"
+                        type="text"
+                        value={regInvite}
+                        onChange={(e) => setRegInvite(e.target.value)}
+                        placeholder="Запросите у владельца сайта"
+                        className="w-full h-9 px-3 text-sm font-mono border border-[#C4CCDC] rounded focus:border-[#102A83] focus:outline-none"
+                      />
+                    </div>
+                  )}
+
+                  {loginError && (
+                    <div className="p-2.5 rounded bg-red-50 border border-red-200 text-xs text-red-800">
+                      {loginError}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isAuthBusy}
+                    className="w-full h-10 rounded-md bg-[#102A83] hover:bg-[#0B1E61] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
+                  >
+                    {isAuthBusy
+                      ? 'Обработка...'
+                      : authMode === 'server'
+                      ? 'Отправить код подтверждения'
+                      : 'Зарегистрироваться'}
+                  </button>
+                  <p className="text-[11px] text-[#64748B] leading-relaxed">
+                    {authMode === 'server'
+                      ? 'Для защиты панели на почту придёт 6-значный код подтверждения. Для добавления новых администраторов требуется код приглашения из api/config.php.'
+                      : 'В режиме предпросмотра (GitHub Pages) аккаунт сохраняется в вашем браузере для проверки входа.'}
+                  </p>
+                </form>
+              ) : (
+                <form onSubmit={handleVerifyRegistration} className="space-y-3">
+                  {regInfo && (
+                    <div className="p-2.5 rounded bg-[#EEF2FB] border border-[#C4CCDC] text-xs text-[#334155]">
+                      {regInfo}
+                    </div>
+                  )}
+                  <div>
+                    <label htmlFor="reg-code" className="block text-xs font-medium text-[#334155] mb-1">
+                      Код из письма
+                    </label>
+                    <input
+                      id="reg-code"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      required
+                      value={regCode}
+                      onChange={(e) => setRegCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="000000"
+                      className="w-full h-10 px-3 text-center font-mono tracking-[0.35em] text-base border border-[#C4CCDC] rounded focus:border-[#102A83] focus:outline-none"
+                    />
+                  </div>
+                  {loginError && (
+                    <div className="p-2.5 rounded bg-red-50 border border-red-200 text-xs text-red-800">
+                      {loginError}
+                    </div>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={isAuthBusy}
+                    className="w-full h-10 rounded-md bg-[#D97706] hover:bg-[#B45309] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
+                  >
+                    {isAuthBusy ? 'Проверка...' : 'Подтвердить и создать аккаунт'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRegCodeSent(false);
+                      setRegCode('');
+                    }}
+                    className="w-full text-xs text-[#475569] hover:text-[#102A83] cursor-pointer"
+                  >
+                    Изменить почту
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+
           <p className="text-[11px] text-[#64748B] text-center leading-relaxed pt-1 border-t border-[#EEF1F6]">
             Обычные посетители не имеют доступа к изменению каталога и загрузке файлов.
           </p>
@@ -437,7 +775,20 @@ export function AdminPage() {
     );
   }
 
-  const tabs: Array<{ key: TabKey; label: string; icon: React.ReactNode; count?: number }> = [
+  const tabs: Array<{
+    key: TabKey;
+    label: string;
+    icon: React.ReactNode;
+    count?: number;
+    highlight?: boolean;
+  }> = [
+    {
+      key: 'orders',
+      label: 'Заявки',
+      icon: <Inbox className="w-4 h-4" />,
+      count: newOrdersCount > 0 ? newOrdersCount : orders.length,
+      highlight: newOrdersCount > 0,
+    },
     { key: 'products', label: 'Товары', icon: <Package className="w-4 h-4" />, count: products.length },
     { key: 'news', label: 'Новости', icon: <Newspaper className="w-4 h-4" />, count: news.length },
     { key: 'vendors', label: 'Бренды', icon: <Factory className="w-4 h-4" />, count: vendors.length },
@@ -466,7 +817,7 @@ export function AdminPage() {
             {adminEmailDisplay && <span className="font-mono text-[#334155] mr-2">{adminEmailDisplay}</span>}
             {authMode === 'server' && hasLocalChanges
               ? 'Есть несохранённые изменения — нажмите «Сохранить на сервер».'
-              : 'Только администратор может изменять товары, новости, фото и реквизиты.'}
+              : 'Только администратор может обрабатывать заявки и редактировать каталог.'}
           </p>
         </div>
 
@@ -531,7 +882,11 @@ export function AdminPage() {
             {typeof t.count === 'number' && (
               <span
                 className={`font-mono text-[10px] px-1.5 py-0.5 rounded tabular-nums ${
-                  activeTab === t.key ? 'bg-white/20 text-white' : 'bg-[#F1F5F9] text-[#475569]'
+                  t.highlight
+                    ? 'bg-[#D97706] text-white'
+                    : activeTab === t.key
+                    ? 'bg-white/20 text-white'
+                    : 'bg-[#F1F5F9] text-[#475569]'
                 }`}
               >
                 {t.count}
@@ -541,6 +896,13 @@ export function AdminPage() {
         ))}
       </div>
 
+      {activeTab === 'orders' && (
+        <AdminOrdersTab
+          mode={authMode === 'server' ? 'server' : 'demo'}
+          csrfToken={csrfToken}
+          onNotify={notify}
+        />
+      )}
       {activeTab === 'products' && (
         <AdminProductsTab
           mode={contentMode === 'server' && authMode === 'server' ? 'server' : 'static'}

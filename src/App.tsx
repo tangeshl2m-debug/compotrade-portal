@@ -8,6 +8,7 @@ import {
   useParams,
 } from 'react-router-dom';
 import { ContentProvider, useContent } from './context/ContentContext';
+import { OrdersProvider } from './context/OrdersContext';
 import { RfqProvider } from './context/RfqContext';
 import { CompareProvider } from './context/CompareContext';
 import { Header } from './components/Header';
@@ -69,49 +70,51 @@ export function App() {
 
   return (
     <ContentProvider>
-      <RfqProvider>
-        <CompareProvider>
-          <BrowserRouter basename={routerBase}>
-            <ScrollToTop />
-            <div className="min-h-screen flex flex-col bg-[#F6F7FA] text-[#0F172A]">
-              <Header />
-              <main className="flex-1">
-                <Suspense
-                  fallback={
-                    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-16 text-sm text-[#475569]">
-                      Загрузка раздела...
-                    </div>
-                  }
-                >
-                  <Routes>
-                    <Route path="/" element={<HomePage />} />
-                    <Route path="/catalog" element={<CatalogPage />} />
-                    <Route path="/catalog/:categorySlug" element={<LegacyCategoryOrSlug />} />
-                    <Route path="/catalog/:legacyCatId/:legacyProductId" element={<LegacyProductRedirect />} />
-                    <Route path="/product/:slug" element={<ProductPage />} />
-                    <Route path="/vendors" element={<VendorsPage />} />
-                    <Route path="/proizvoditeli" element={<Navigate to="/vendors" replace />} />
-                    <Route path="/bom" element={<Navigate to="/quick-order" replace />} />
-                    <Route path="/quick-order" element={<BomPage />} />
-                    <Route path="/compare" element={<ComparePage />} />
-                    <Route path="/delivery" element={<DeliveryPage />} />
-                    <Route path="/news" element={<NewsPage />} />
-                    <Route path="/about" element={<AboutPage />} />
-                    <Route path="/contacts" element={<ContactsPage />} />
-                    <Route path="/privacy" element={<PrivacyPage />} />
-                    <Route path="/admin" element={<AdminPage />} />
-                    <Route path="*" element={<NotFoundPage />} />
-                  </Routes>
-                </Suspense>
-              </main>
-              <Footer />
-              <CompareBar />
-              <RfqDrawer />
-              <Toast />
-            </div>
-          </BrowserRouter>
-        </CompareProvider>
-      </RfqProvider>
+      <OrdersProvider>
+        <RfqProvider>
+          <CompareProvider>
+            <BrowserRouter basename={routerBase}>
+              <ScrollToTop />
+              <div className="min-h-screen flex flex-col bg-[#F6F7FA] text-[#0F172A]">
+                <Header />
+                <main className="flex-1">
+                  <Suspense
+                    fallback={
+                      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-16 text-sm text-[#475569]">
+                        Загрузка раздела...
+                      </div>
+                    }
+                  >
+                    <Routes>
+                      <Route path="/" element={<HomePage />} />
+                      <Route path="/catalog" element={<CatalogPage />} />
+                      <Route path="/catalog/:categorySlug" element={<LegacyCategoryOrSlug />} />
+                      <Route path="/catalog/:legacyCatId/:legacyProductId" element={<LegacyProductRedirect />} />
+                      <Route path="/product/:slug" element={<ProductPage />} />
+                      <Route path="/vendors" element={<VendorsPage />} />
+                      <Route path="/proizvoditeli" element={<Navigate to="/vendors" replace />} />
+                      <Route path="/bom" element={<Navigate to="/quick-order" replace />} />
+                      <Route path="/quick-order" element={<BomPage />} />
+                      <Route path="/compare" element={<ComparePage />} />
+                      <Route path="/delivery" element={<DeliveryPage />} />
+                      <Route path="/news" element={<NewsPage />} />
+                      <Route path="/about" element={<AboutPage />} />
+                      <Route path="/contacts" element={<ContactsPage />} />
+                      <Route path="/privacy" element={<PrivacyPage />} />
+                      <Route path="/admin" element={<AdminPage />} />
+                      <Route path="*" element={<NotFoundPage />} />
+                    </Routes>
+                  </Suspense>
+                </main>
+                <Footer />
+                <CompareBar />
+                <RfqDrawer />
+                <Toast />
+              </div>
+            </BrowserRouter>
+          </CompareProvider>
+        </RfqProvider>
+      </OrdersProvider>
     </ContentProvider>
   );
 }

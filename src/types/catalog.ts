@@ -71,3 +71,21 @@ export interface RfqItem {
   productSlug?: string;
   isCustom?: boolean;
 }
+
+export type OrderStatus = 'new' | 'in_progress' | 'quoted' | 'completed' | 'cancelled';
+
+export interface OrderRequest {
+  id: string;
+  type: 'rfq' | 'contact';
+  createdAt: string; // ISO string
+  status: OrderStatus;
+  organization: string;
+  inn?: string;
+  contact: string;
+  phone: string;
+  email?: string;
+  comment?: string;
+  allowAnalogs: boolean;
+  items: RfqItem[];
+  managerNote?: string;
+}

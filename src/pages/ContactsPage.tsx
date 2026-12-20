@@ -2,10 +2,12 @@ import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Clock, Mail, MapPin, Phone, Send } from 'lucide-react';
 import { useContent } from '../context/ContentContext';
+import { useOrders } from '../context/OrdersContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 
 export function ContactsPage() {
   const { company: COMPANY } = useContent();
+  const { recordLocalOrder } = useOrders();
   usePageMeta(
     'Контакты — ООО «Компотрейд» (г. Екатеринбург)',
     'Адрес офиса в Екатеринбурге (пр. Ленина, 24/8, офис 428), телефоны отдела продаж +7 (343) 371-01-04 и +7 (343) 371-98-66, email info@compotrade.ru, схема проезда и форма связи.'
@@ -53,8 +55,21 @@ export function ContactsPage() {
       });
       const contentType = response.headers.get('content-type') ?? '';
       if (response.ok && contentType.includes('application/json')) {
-        const data = (await response.json()) as { ok?: boolean; message?: string };
+        const data = (await response.json()) as { ok?: boolean; requestId?: string; message?: string };
         if (data.ok) {
+          recordLocalOrder({
+            id: data.requestId ?? `MSG-${Date.now().toString().slice(-6)}`,
+            type: 'contact',
+            createdAt: new Date().toISOString(),
+            status: 'new',
+            organization: 'Обращение с сайта',
+            contact: contact.trim(),
+            phone: phone.trim(),
+            email: email.trim() || undefined,
+            comment: message.trim() || undefined,
+            allowAnalogs: false,
+            items: [],
+          });
           setSentInfo('Сообщение отправлено. Специалист свяжется с вами в рабочее время.');
           setContact('');
           setPhone('');
@@ -68,9 +83,28 @@ export function ContactsPage() {
       }
 
       if (response.status === 404 || response.status === 405 || !contentType.includes('application/json')) {
+        const reqId = `MSG-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+        recordLocalOrder({
+          id: reqId,
+          type: 'contact',
+          createdAt: new Date().toISOString(),
+          status: 'new',
+          organization: 'Обращение с сайта',
+          contact: contact.trim(),
+          phone: phone.trim(),
+          email: email.trim() || undefined,
+          comment: message.trim() || undefined,
+          allowAnalogs: false,
+          items: [],
+        });
         setSentInfo(
-          'Локальный предпросмотр: PHP-обработчик /api/rfq.php не запущен. На боевом сервере сообщение отправится на info@compotrade.ru и в Telegram.'
+          'Сообщение сохранено во вкладке «Заявки» панели администратора (в режиме предпросмотра). На боевом сервере оно также отправится на info@compotrade.ru.'
         );
+        setContact('');
+        setPhone('');
+        setEmail('');
+        setMessage('');
+        setConsent(false);
         setIsSubmitting(false);
         return;
       }

@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useRfq } from '../context/RfqContext';
+import { useOrders } from '../context/OrdersContext';
 import { useContent } from '../context/ContentContext';
 import { validateInn } from '../utils/inn';
 
@@ -23,6 +24,7 @@ interface SubmittedInfo {
 
 export function RfqDrawer() {
   const { company: COMPANY } = useContent();
+  const { recordLocalOrder } = useOrders();
   const {
     items,
     history,
@@ -138,6 +140,20 @@ export function RfqDrawer() {
         if (data.ok) {
           const reqId = data.requestId ?? `CT-${Date.now().toString().slice(-6)}`;
           recordSubmittedRequest(reqId);
+          recordLocalOrder({
+            id: reqId,
+            type: 'rfq',
+            createdAt: new Date().toISOString(),
+            status: 'new',
+            organization: org.trim(),
+            inn: inn.replace(/\D/g, '') || undefined,
+            contact: contact.trim(),
+            phone: phone.trim(),
+            email: email.trim() || undefined,
+            comment: comment.trim() || undefined,
+            allowAnalogs,
+            items: items.map((i) => ({ ...i })),
+          });
           setSubmitted({
             requestId: reqId,
             mode: 'server',
@@ -150,13 +166,27 @@ export function RfqDrawer() {
       }
 
       if (response.status === 404 || response.status === 405 || !contentType.includes('application/json')) {
-        const reqId = `DEMO-${Date.now().toString().slice(-6)}`;
+        const reqId = `CT-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
         recordSubmittedRequest(reqId);
+        recordLocalOrder({
+          id: reqId,
+          type: 'rfq',
+          createdAt: new Date().toISOString(),
+          status: 'new',
+          organization: org.trim(),
+          inn: inn.replace(/\D/g, '') || undefined,
+          contact: contact.trim(),
+          phone: phone.trim(),
+          email: email.trim() || undefined,
+          comment: comment.trim() || undefined,
+          allowAnalogs,
+          items: items.map((i) => ({ ...i })),
+        });
         setSubmitted({
           requestId: reqId,
           mode: 'preview',
           message:
-            'Демо-режим (без PHP-бэкенда): заявка сохранена в историю запросов. На боевом сервере она автоматически уйдёт на email и в Telegram.',
+            'Заявка сохранена во вкладке «Заявки» панели администратора (в режиме предпросмотра). На боевом сервере она также уйдёт на email и в Telegram.',
         });
         setIsSubmitting(false);
         return;

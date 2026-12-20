@@ -44,13 +44,14 @@ npm run preview
      ```
    - Впишите в `dist/api/config.php`:
      - `admin_email` — почта администратора (используется для входа по почте+паролю и для получения одноразового 6-значного кода);
-     - `admin_password_hash` — сгенерированный хеш пароля.
+     - `admin_password_hash` — сгенерированный хеш пароля;
+     - `admin_invite_code` — секретный код приглашения для регистрации дополнительных администраторов по почте (с подтверждением 6-значным кодом из письма).
    - Создайте папки с правами записи для веб-сервера:
      ```bash
      mkdir -p /var/www/compotrade.ru/dist/api/storage /var/www/compotrade.ru/dist/uploads
      chown -R www-data:www-data /var/www/compotrade.ru/dist/api/storage /var/www/compotrade.ru/dist/uploads
      ```
-   - После входа в `https://www.compotrade.ru/admin` администратор может добавлять/править товары, новости, бренды, банковские реквизиты, загружать фото/PDF и импортировать прайс-листы Excel/CSV. Все изменения атомарно сохраняются в `api/storage/content.json` с резервной копией `content.backup.json`.
+   - После входа в `https://www.compotrade.ru/admin` администратор видит отдельную вкладку **«Заявки»** (все входящие запросы КП и обращения из `api/storage/orders.json`, смена статусов, заметки менеджера, экспорт CSV), а также может добавлять/править товары, новости, бренды, банковские реквизиты, загружать фото/PDF и импортировать прайс-листы Excel/CSV. Контент атомарно сохраняется в `api/storage/content.json` с резервной копией `content.backup.json`.
 6. Обновите банковские реквизиты через `/admin` (вкладка «Компания») или в [src/data/company.ts](src/data/company.ts) (переключите `bankUpdateRequired: false`).
 
 ## Где редактировать данные

@@ -4,6 +4,8 @@ declare(strict_types=1);
 /**
  * Публичный обработчик текстовых заявок КП (RFQ) и формы обратной связи.
  * Загрузка файлов от обычных пользователей отключена из соображений безопасности.
+ * Каждая заявка сохраняется в api/storage/orders.json для вкладки «Заявки» в /admin,
+ * а также дублируется на email и опционально в Telegram.
  * Совместим с PHP 8.1+.
  */
 
@@ -170,6 +172,7 @@ if ($type === 'rfq') {
                 continue;
             }
             $items[] = [
+                'id' => cleanText((string)($row['id'] ?? $pn), 160),
                 'partNumber' => $pn,
                 'vendorName' => cleanText((string)($row['vendorName'] ?? ''), 100),
                 'title' => cleanText((string)($row['title'] ?? ''), 200),
@@ -179,8 +182,52 @@ if ($type === 'rfq') {
     }
 }
 
-// Build message body
-$requestId = 'CT-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
+$requestId = ($type === 'rfq' ? 'CT-' : 'MSG-') . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
+
+// 7. Save order atomically into api/storage/orders.json for /admin -> «Заявки»
+$storageDir = rtrim((string)($config['storage_dir'] ?? (__DIR__ . '/storage')), '/\\');
+$savedToStore = false;
+if (!is_dir($storageDir)) {
+    @mkdir($storageDir, 0750, true);
+}
+if (is_dir($storageDir)) {
+    $ordersFile = $storageDir . '/orders.json';
+    $existingOrders = [];
+    if (is_file($ordersFile)) {
+        $rawOrders = @file_get_contents($ordersFile);
+        $decOrders = $rawOrders !== false ? json_decode($rawOrders, true) : null;
+        if (is_array($decOrders)) {
+            $existingOrders = $decOrders;
+        }
+    }
+    $newOrder = [
+        'id' => $requestId,
+        'type' => $type,
+        'createdAt' => gmdate('c'),
+        'status' => 'new',
+        'organization' => $organization !== '' ? $organization : 'Обращение с сайта',
+        'inn' => $inn !== '' ? $inn : null,
+        'contact' => $contact,
+        'phone' => $phone,
+        'email' => $email !== '' ? $email : null,
+        'comment' => $comment !== '' ? $comment : null,
+        'allowAnalogs' => $allowAnalogs,
+        'items' => $items,
+        'managerNote' => '',
+    ];
+    array_unshift($existingOrders, $newOrder);
+    $existingOrders = array_slice($existingOrders, 0, 1000);
+    $tmpOrders = $ordersFile . '.tmp.' . bin2hex(random_bytes(4));
+    $jsonOrders = json_encode($existingOrders, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+    if ($jsonOrders !== false && @file_put_contents($tmpOrders, $jsonOrders, LOCK_EX) !== false) {
+        $savedToStore = @rename($tmpOrders, $ordersFile);
+        if (!$savedToStore) {
+            @unlink($tmpOrders);
+        }
+    }
+}
+
+// 8. Build notification text
 $subjectLabel = $type === 'rfq'
     ? "Запрос КП {$requestId}" . ($organization !== '' ? " — {$organization}" : '')
     : "Обратная связь {$requestId} — {$contact}";
@@ -225,7 +272,7 @@ if ($comment !== '') {
 
 $plainBody = implode("\r\n", $lines);
 
-// 7. Send UTF-8 plain text email
+// 9. Send UTF-8 plain text email
 $mailTo = cleanHeaderValue((string)$config['mail_to']);
 $mailFrom = cleanHeaderValue((string)$config['mail_from']);
 $mailFromName = cleanHeaderValue((string)$config['mail_from_name']);
@@ -244,7 +291,7 @@ if ($email !== '') {
 
 $mailSent = @mail($mailTo, $encodedSubject, chunk_split(base64_encode($plainBody)), implode("\r\n", $headers));
 
-// 8. Optional Telegram text notification
+// 10. Optional Telegram text notification
 $tgSent = false;
 $tgToken = (string)($config['telegram_bot_token'] ?? '');
 $tgChatId = (string)($config['telegram_chat_id'] ?? '');
@@ -269,8 +316,8 @@ if ($tgToken !== '' && $tgChatId !== '' && function_exists('curl_init')) {
     }
 }
 
-if (!$mailSent && !$tgSent) {
-    respond(500, false, 'Не удалось доставить заявку. Пожалуйста, напишите на info@compotrade.ru или позвоните +7 (343) 371-01-04.');
+if (!$savedToStore && !$mailSent && !$tgSent) {
+    respond(500, false, 'Не удалось сохранить или доставить заявку. Пожалуйста, напишите на info@compotrade.ru или позвоните +7 (343) 371-01-04.');
 }
 
-respond(200, true, 'Заявка успешно отправлена.', ['requestId' => $requestId]);
+respond(200, true, 'Заявка успешно принята.', ['requestId' => $requestId]);
