@@ -7,7 +7,7 @@ import { usePageMeta } from '../hooks/usePageMeta';
 
 export function ContactsPage() {
   const { company: COMPANY } = useContent();
-  const { recordLocalOrder } = useOrders();
+  const { submitPublicOrder } = useOrders();
   usePageMeta(
     'Контакты — ООО «Компотрейд» (г. Екатеринбург)',
     'Адрес офиса в Екатеринбурге (пр. Ленина, 24/8, офис 428), телефоны отдела продаж +7 (343) 371-01-04 и +7 (343) 371-98-66, email info@compotrade.ru, схема проезда и форма связи.'
@@ -38,67 +38,37 @@ export function ContactsPage() {
     }
 
     setIsSubmitting(true);
-    const formData = new FormData();
-    formData.append('type', 'contact');
-    formData.append('contact', contact.trim());
-    formData.append('phone', phone.trim());
-    formData.append('email', email.trim());
-    formData.append('comment', message.trim());
-    formData.append('consent', consent ? '1' : '0');
-    formData.append('website', honeypot);
-    formData.append('elapsed_ms', String(Date.now() - loadedAtRef.current));
+    const reqId = `MSG-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 
     try {
-      const response = await fetch('/api/rfq.php', {
-        method: 'POST',
-        body: formData,
+      const cloudResult = await submitPublicOrder({
+        id: reqId,
+        type: 'contact',
+        createdAt: new Date().toISOString(),
+        status: 'new',
+        organization: 'Обращение с сайта',
+        contact: contact.trim(),
+        phone: phone.trim(),
+        email: email.trim() || undefined,
+        comment: message.trim() || undefined,
+        allowAnalogs: false,
+        items: [],
       });
-      const contentType = response.headers.get('content-type') ?? '';
-      if (response.ok && contentType.includes('application/json')) {
-        const data = (await response.json()) as { ok?: boolean; requestId?: string; message?: string };
-        if (data.ok) {
-          recordLocalOrder({
-            id: data.requestId ?? `MSG-${Date.now().toString().slice(-6)}`,
-            type: 'contact',
-            createdAt: new Date().toISOString(),
-            status: 'new',
-            organization: 'Обращение с сайта',
-            contact: contact.trim(),
-            phone: phone.trim(),
-            email: email.trim() || undefined,
-            comment: message.trim() || undefined,
-            allowAnalogs: false,
-            items: [],
-          });
-          setSentInfo('Сообщение отправлено. Специалист свяжется с вами в рабочее время.');
-          setContact('');
-          setPhone('');
-          setEmail('');
-          setMessage('');
-          setConsent(false);
-          setIsSubmitting(false);
-          return;
-        }
-        throw new Error(data.message ?? 'Ошибка обработки запроса.');
-      }
 
-      if (response.status === 404 || response.status === 405 || !contentType.includes('application/json')) {
-        const reqId = `MSG-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-        recordLocalOrder({
-          id: reqId,
-          type: 'contact',
-          createdAt: new Date().toISOString(),
-          status: 'new',
-          organization: 'Обращение с сайта',
-          contact: contact.trim(),
-          phone: phone.trim(),
-          email: email.trim() || undefined,
-          comment: message.trim() || undefined,
-          allowAnalogs: false,
-          items: [],
-        });
+      const formData = new FormData();
+      formData.append('type', 'contact');
+      formData.append('contact', contact.trim());
+      formData.append('phone', phone.trim());
+      formData.append('email', email.trim());
+      formData.append('comment', message.trim());
+      formData.append('consent', consent ? '1' : '0');
+      formData.append('website', honeypot);
+      formData.append('elapsed_ms', String(Date.now() - loadedAtRef.current));
+      fetch('/api/rfq.php', { method: 'POST', body: formData }).catch(() => {});
+
+      if (cloudResult.ok) {
         setSentInfo(
-          'Сообщение сохранено во вкладке «Заявки» панели администратора (в режиме предпросмотра). На боевом сервере оно также отправится на info@compotrade.ru.'
+          `Сообщение № ${reqId} сохранено и передано в панель администратора. Специалист свяжется с вами в рабочее время.`
         );
         setContact('');
         setPhone('');
@@ -109,7 +79,7 @@ export function ContactsPage() {
         return;
       }
 
-      throw new Error(`Ошибка отправки (HTTP ${response.status})`);
+      throw new Error(cloudResult.message ?? 'Не удалось отправить сообщение.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось отправить сообщение.');
       setIsSubmitting(false);

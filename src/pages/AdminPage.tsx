@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Building2,
+  Cloud,
   Database,
   ExternalLink,
   Factory,
@@ -12,51 +13,41 @@ import {
   Mail,
   Newspaper,
   Package,
-  Save,
+  RefreshCw,
+  ShieldCheck,
   UserPlus,
 } from 'lucide-react';
 import { useContent } from '../context/ContentContext';
 import { useOrders } from '../context/OrdersContext';
 import { usePageMeta } from '../hooks/usePageMeta';
+import { supabase } from '../lib/supabase';
 import { AdminOrdersTab } from '../components/admin/AdminOrdersTab';
 import { AdminProductsTab } from '../components/admin/AdminProductsTab';
 import { AdminNewsTab } from '../components/admin/AdminNewsTab';
 import { AdminVendorsTab } from '../components/admin/AdminVendorsTab';
 import { AdminCompanyTab } from '../components/admin/AdminCompanyTab';
+import { AdminAccessTab } from '../components/admin/AdminAccessTab';
 import { AdminBackupTab } from '../components/admin/AdminBackupTab';
 
-type TabKey = 'orders' | 'products' | 'news' | 'vendors' | 'company' | 'backup';
+type TabKey = 'orders' | 'products' | 'news' | 'vendors' | 'company' | 'access' | 'backup';
 type LoginMethod = 'password' | 'otp' | 'register';
 
-// SHA-256 fallback account used only in static preview mode (GitHub Pages without PHP).
-const STATIC_ADMIN_EMAIL = 'info@compotrade.ru';
-const STATIC_PASSWORD_SHA256 = '677998d46989c986b40d729ae1a7a981cd14456cb0b1d410a29cf6e1d3e890e4';
-const STATIC_ADMINS_KEY = 'compotrade_admin_users_v1';
+const PENDING_CLAIM_KEY = 'compotrade_pending_admin_claim';
 
-interface LocalAdminUser {
-  name: string;
-  email: string;
-  passwordHash: string;
-  createdAt: string;
+function getAdminRedirectUrl(): string {
+  const base = import.meta.env.BASE_URL === '/' ? '' : import.meta.env.BASE_URL.replace(/\/$/, '');
+  return `${window.location.origin}${base}/admin`;
 }
 
-function loadLocalAdmins(): LocalAdminUser[] {
-  try {
-    const raw = window.localStorage.getItem(STATIC_ADMINS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-async function sha256Hex(input: string): Promise<string> {
-  const bytes = new TextEncoder().encode(input);
-  const digest = await window.crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+function translateAuthError(msg: string): string {
+  const low = msg.toLowerCase();
+  if (low.includes('invalid login credentials')) return 'Неверная почта или пароль.';
+  if (low.includes('email not confirmed')) return 'Почта ещё не подтверждена. Откройте письмо или введите код подтверждения.';
+  if (low.includes('user already registered')) return 'Этот email уже зарегистрирован. Перейдите во вкладку «Вход».';
+  if (low.includes('rate limit') || low.includes('security purposes')) return 'Слишком частые запросы. Подождите минуту и повторите.';
+  if (low.includes('token has expired') || low.includes('invalid token')) return 'Неверный или истекший код подтверждения.';
+  if (low.includes('signups not allowed')) return 'Регистрация временно отключена на сервере.';
+  return msg;
 }
 
 export function AdminPage() {
@@ -65,14 +56,21 @@ export function AdminPage() {
     'Закрытый раздел управления заявками, товарами, новостями, производителями и реквизитами ООО «Компотрейд».'
   );
 
-  const { mode: contentMode, hasLocalChanges, saveToServer, products, news, vendors } =
-    useContent();
+  const {
+    syncStatus,
+    syncError,
+    saveToCloud,
+    products,
+    news,
+    vendors,
+  } = useContent();
   const { orders, newOrdersCount, loadServerOrders } = useOrders();
 
-  const [authMode, setAuthMode] = useState<'checking' | 'server' | 'demo'>('checking');
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [hasSession, setHasSession] = useState(false);
+  const [isAdminUser, setIsAdminUser] = useState(false);
   const [adminEmailDisplay, setAdminEmailDisplay] = useState('');
-  const [csrfToken, setCsrfToken] = useState('');
+  const [hasExistingAdmins, setHasExistingAdmins] = useState<boolean | null>(null);
 
   const [loginMethod, setLoginMethod] = useState<LoginMethod>('password');
   const [email, setEmail] = useState('');
@@ -81,119 +79,141 @@ export function AdminPage() {
   const [otpCode, setOtpCode] = useState('');
   const [otpInfo, setOtpInfo] = useState<string | null>(null);
 
-  // Registration state
+  // Registration & claim state
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regPassword2, setRegPassword2] = useState('');
   const [regInvite, setRegInvite] = useState('');
-  const [regCodeSent, setRegCodeSent] = useState(false);
+  const [regPendingConfirm, setRegPendingConfirm] = useState(false);
   const [regCode, setRegCode] = useState('');
   const [regInfo, setRegInfo] = useState<string | null>(null);
 
-  const [loginError, setLoginError] = useState<string | null>(null);
+  const [claimName, setClaimName] = useState('');
+  const [claimInvite, setClaimInvite] = useState('');
+
+  const [authError, setAuthError] = useState<string | null>(null);
   const [isAuthBusy, setIsAuthBusy] = useState(false);
 
   const [activeTab, setActiveTab] = useState<TabKey>('orders');
   const [banner, setBanner] = useState<{ msg: string; isError?: boolean } | null>(null);
-  const [isSavingServer, setIsSavingServer] = useState(false);
+  const [isSyncingNow, setIsSyncingNow] = useState(false);
 
-  const notify = (msg: string, isError = false) => {
+  const notify = useCallback((msg: string, isError = false) => {
     setBanner({ msg, isError });
     window.setTimeout(() => {
       setBanner((prev) => (prev?.msg === msg ? null : prev));
     }, 4500);
-  };
-
-  useEffect(() => {
-    let active = true;
-    fetch('/api/admin.php?action=me', { credentials: 'same-origin' })
-      .then(async (res) => {
-        if (!active) return;
-        const ct = res.headers.get('content-type') ?? '';
-        if (ct.includes('application/json')) {
-          const data = (await res.json()) as {
-            authenticated?: boolean;
-            csrfToken?: string;
-            email?: string;
-          };
-          setAuthMode('server');
-          if (data.authenticated) {
-            setIsAuthenticated(true);
-            setCsrfToken(data.csrfToken ?? '');
-            setAdminEmailDisplay(data.email ?? '');
-          }
-        } else {
-          setAuthMode('demo');
-        }
-      })
-      .catch(() => {
-        if (active) setAuthMode('demo');
-      });
-    return () => {
-      active = false;
-    };
   }, []);
 
-  useEffect(() => {
-    if (isAuthenticated && authMode === 'server') {
-      void loadServerOrders();
+  const refreshRegistrationStatus = useCallback(async () => {
+    const { data, error } = await supabase.rpc('get_registration_status');
+    if (!error && data && typeof data === 'object') {
+      const hasAdmins = Boolean((data as { has_admins?: boolean }).has_admins);
+      setHasExistingAdmins(hasAdmins);
     }
-  }, [isAuthenticated, authMode, loadServerOrders]);
+  }, []);
 
-  const handlePasswordLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginError(null);
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !password) {
-      setLoginError('Укажите электронную почту и пароль.');
+  const tryClaimAdmin = useCallback(
+    async (fullName: string, inviteCode: string): Promise<{ ok: boolean; message?: string }> => {
+      const { data, error } = await supabase.rpc('claim_admin_access', {
+        p_full_name: fullName,
+        p_invite_code: inviteCode,
+      });
+      if (error) {
+        return { ok: false, message: error.message };
+      }
+      const res = data as { ok?: boolean; message?: string; is_owner?: boolean };
+      if (!res?.ok) {
+        return { ok: false, message: res?.message ?? 'Не удалось активировать доступ администратора.' };
+      }
+      window.sessionStorage.removeItem(PENDING_CLAIM_KEY);
+      setIsAdminUser(true);
+      setHasExistingAdmins(true);
+      return { ok: true };
+    },
+    []
+  );
+
+  const verifyCurrentSession = useCallback(async () => {
+    const { data: sessData } = await supabase.auth.getSession();
+    const session = sessData.session;
+    if (!session) {
+      setHasSession(false);
+      setIsAdminUser(false);
+      setAdminEmailDisplay('');
+      setCheckingSession(false);
       return;
     }
 
-    setIsAuthBusy(true);
+    setHasSession(true);
+    setAdminEmailDisplay(session.user.email ?? '');
+
+    const { data: adminCheck } = await supabase.rpc('is_admin');
+    if (adminCheck === true) {
+      setIsAdminUser(true);
+      setCheckingSession(false);
+      return;
+    }
+
+    // Attempt automatic claim if user just completed email confirmation in same tab
     try {
-      if (authMode === 'server') {
-        const res = await fetch('/api/admin.php?action=login', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: cleanEmail, password }),
-        });
-        const data = (await res.json()) as {
-          ok?: boolean;
-          csrfToken?: string;
-          email?: string;
-          message?: string;
-        };
-        if (!res.ok || !data.ok) {
-          setLoginError(data.message ?? 'Неверная почта или пароль.');
+      const rawPending = window.sessionStorage.getItem(PENDING_CLAIM_KEY);
+      if (rawPending) {
+        const pending = JSON.parse(rawPending) as { fullName?: string; inviteCode?: string };
+        const claimRes = await tryClaimAdmin(pending.fullName ?? '', pending.inviteCode ?? '');
+        if (claimRes.ok) {
+          notify('Доступ администратора активирован.');
+          setCheckingSession(false);
           return;
         }
-        setCsrfToken(data.csrfToken ?? '');
-        setAdminEmailDisplay(data.email ?? cleanEmail);
-        setIsAuthenticated(true);
-        setPassword('');
-        return;
-      }
-
-      // Static preview: match default admin OR any admin registered in this browser
-      const enteredHash = await sha256Hex(password);
-      const localAdmins = loadLocalAdmins();
-      const matchedLocal = localAdmins.find(
-        (u) => u.email.toLowerCase() === cleanEmail && u.passwordHash === enteredHash
-      );
-      if (
-        matchedLocal ||
-        (cleanEmail === STATIC_ADMIN_EMAIL && enteredHash === STATIC_PASSWORD_SHA256)
-      ) {
-        setAdminEmailDisplay(cleanEmail);
-        setIsAuthenticated(true);
-        setPassword('');
-      } else {
-        setLoginError('Неверная почта или пароль администратора.');
       }
     } catch {
-      setLoginError('Ошибка соединения при авторизации.');
+      // fall through to manual claim screen
+    }
+
+    setClaimName((session.user.user_metadata?.full_name as string) ?? '');
+    setIsAdminUser(false);
+    setCheckingSession(false);
+  }, [tryClaimAdmin, notify]);
+
+  useEffect(() => {
+    void refreshRegistrationStatus();
+    void verifyCurrentSession();
+
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED') {
+        void verifyCurrentSession();
+        void refreshRegistrationStatus();
+      }
+    });
+
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  }, [verifyCurrentSession, refreshRegistrationStatus]);
+
+  useEffect(() => {
+    if (isAdminUser) {
+      void loadServerOrders();
+    }
+  }, [isAdminUser, loadServerOrders]);
+
+  const handlePasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setIsAuthBusy(true);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
+      });
+      if (error) {
+        setAuthError(translateAuthError(error.message));
+        return;
+      }
+      setPassword('');
+      await verifyCurrentSession();
     } finally {
       setIsAuthBusy(false);
     }
@@ -201,40 +221,31 @@ export function AdminPage() {
 
   const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoginError(null);
+    setAuthError(null);
     setOtpInfo(null);
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) {
-      setLoginError('Введите электронную почту администратора.');
-      return;
-    }
-
-    if (authMode !== 'server') {
-      setLoginError(
-        'Отправка одноразовых кодов на почту работает после размещения на PHP 8 сервере compotrade.ru. В режиме предпросмотра используйте вход по почте и паролю или регистрацию.'
-      );
+      setAuthError('Введите почту администратора.');
       return;
     }
 
     setIsAuthBusy(true);
     try {
-      const res = await fetch('/api/admin.php?action=request_code', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleanEmail }),
+      const { error } = await supabase.auth.signInWithOtp({
+        email: cleanEmail,
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: getAdminRedirectUrl(),
+        },
       });
-      const data = (await res.json()) as { ok?: boolean; message?: string };
-      if (!res.ok || !data.ok) {
-        setLoginError(data.message ?? 'Не удалось отправить код.');
+      if (error) {
+        setAuthError(translateAuthError(error.message));
         return;
       }
       setOtpSent(true);
       setOtpInfo(
-        data.message ?? 'Если адрес зарегистрирован, на него отправлен 6-значный код.'
+        `На почту ${cleanEmail} отправлена ссылка для входа и/или одноразовый код. Введите код ниже или перейдите по ссылке из письма.`
       );
-    } catch {
-      setLoginError('Ошибка соединения с сервером авторизации.');
     } finally {
       setIsAuthBusy(false);
     }
@@ -242,188 +253,257 @@ export function AdminPage() {
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoginError(null);
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanCode = otpCode.replace(/\D/g, '');
-    if (cleanCode.length !== 6) {
-      setLoginError('Введите 6-значный код из письма.');
+    setAuthError(null);
+    const token = otpCode.replace(/\D/g, '');
+    if (token.length < 6) {
+      setAuthError('Введите 6-значный код из письма.');
       return;
     }
 
     setIsAuthBusy(true);
     try {
-      const res = await fetch('/api/admin.php?action=verify_code', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleanEmail, code: cleanCode }),
+      const { error } = await supabase.auth.verifyOtp({
+        email: email.trim().toLowerCase(),
+        token,
+        type: 'email',
       });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        csrfToken?: string;
-        email?: string;
-        message?: string;
-      };
-      if (!res.ok || !data.ok) {
-        setLoginError(data.message ?? 'Неверный код подтверждения.');
+      if (error) {
+        setAuthError(translateAuthError(error.message));
         return;
       }
-      setCsrfToken(data.csrfToken ?? '');
-      setAdminEmailDisplay(data.email ?? cleanEmail);
-      setIsAuthenticated(true);
       setOtpCode('');
       setOtpSent(false);
-    } catch {
-      setLoginError('Ошибка проверки кода.');
+      await verifyCurrentSession();
     } finally {
       setIsAuthBusy(false);
     }
   };
 
-  const handleRegisterSubmit = async (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoginError(null);
+    setAuthError(null);
     setRegInfo(null);
 
     const cleanName = regName.trim();
     const cleanEmail = regEmail.trim().toLowerCase();
-    if (!cleanName || !cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setLoginError('Укажите имя и корректный адрес электронной почты.');
+    if (!cleanName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setAuthError('Укажите имя и корректный email.');
       return;
     }
     if (regPassword.length < 8) {
-      setLoginError('Пароль должен содержать минимум 8 символов.');
+      setAuthError('Пароль должен содержать минимум 8 символов.');
       return;
     }
     if (regPassword !== regPassword2) {
-      setLoginError('Введённые пароли не совпадают.');
+      setAuthError('Пароли не совпадают.');
+      return;
+    }
+    if (hasExistingAdmins === true && !regInvite.trim()) {
+      setAuthError('Для добавления нового администратора введите код приглашения.');
       return;
     }
 
     setIsAuthBusy(true);
     try {
-      if (authMode === 'server') {
-        const res = await fetch('/api/admin.php?action=register_request', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: cleanName,
-            email: cleanEmail,
-            password: regPassword,
-            invite_code: regInvite.trim(),
-          }),
-        });
-        const data = (await res.json()) as { ok?: boolean; message?: string };
-        if (!res.ok || !data.ok) {
-          setLoginError(data.message ?? 'Не удалось начать регистрацию.');
-          return;
-        }
-        setRegCodeSent(true);
-        setRegInfo(data.message ?? `На ${cleanEmail} отправлен 6-значный код подтверждения.`);
+      window.sessionStorage.setItem(
+        PENDING_CLAIM_KEY,
+        JSON.stringify({ fullName: cleanName, inviteCode: regInvite.trim() })
+      );
+
+      const { data, error } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password: regPassword,
+        options: {
+          emailRedirectTo: getAdminRedirectUrl(),
+          data: { full_name: cleanName },
+        },
+      });
+      if (error) {
+        setAuthError(translateAuthError(error.message));
         return;
       }
 
-      // Static preview registration stored locally in browser (SHA-256 hash)
-      const existing = loadLocalAdmins();
-      if (
-        cleanEmail === STATIC_ADMIN_EMAIL ||
-        existing.some((u) => u.email.toLowerCase() === cleanEmail)
-      ) {
-        setLoginError('Администратор с такой почтой уже зарегистрирован.');
-        return;
+      if (data.session) {
+        const claimRes = await tryClaimAdmin(cleanName, regInvite.trim());
+        if (!claimRes.ok) {
+          setAuthError(claimRes.message ?? 'Ошибка активации прав администратора.');
+          return;
+        }
+        setRegPassword('');
+        setRegPassword2('');
+        notify('Аккаунт администратора создан. Теперь вы можете входить с любого устройства.');
+        await verifyCurrentSession();
+      } else {
+        setRegPendingConfirm(true);
+        setRegInfo(
+          `Письмо с подтверждением отправлено на ${cleanEmail}. Перейдите по ссылке в письме (или введите код подтверждения ниже), чтобы завершить регистрацию.`
+        );
       }
-      const passwordHash = await sha256Hex(regPassword);
-      const nextUsers: LocalAdminUser[] = [
-        ...existing,
-        { name: cleanName, email: cleanEmail, passwordHash, createdAt: new Date().toISOString() },
-      ];
-      window.localStorage.setItem(STATIC_ADMINS_KEY, JSON.stringify(nextUsers));
-      setAdminEmailDisplay(cleanEmail);
-      setIsAuthenticated(true);
-      setRegPassword('');
-      setRegPassword2('');
-      notify(`Аккаунт администратора ${cleanEmail} создан (предпросмотр).`);
-    } catch {
-      setLoginError('Ошибка при регистрации.');
     } finally {
       setIsAuthBusy(false);
     }
   };
 
-  const handleVerifyRegistration = async (e: React.FormEvent) => {
+  const handleVerifySignupCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoginError(null);
-    const cleanEmail = regEmail.trim().toLowerCase();
-    const cleanCode = regCode.replace(/\D/g, '');
-    if (cleanCode.length !== 6) {
-      setLoginError('Введите 6-значный код подтверждения из письма.');
+    setAuthError(null);
+    const token = regCode.replace(/\D/g, '');
+    if (token.length < 6) {
+      setAuthError('Введите код подтверждения из письма.');
       return;
     }
 
     setIsAuthBusy(true);
     try {
-      const res = await fetch('/api/admin.php?action=register_verify', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: cleanEmail, code: cleanCode }),
+      const { error } = await supabase.auth.verifyOtp({
+        email: regEmail.trim().toLowerCase(),
+        token,
+        type: 'signup',
       });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        csrfToken?: string;
-        email?: string;
-        message?: string;
-      };
-      if (!res.ok || !data.ok) {
-        setLoginError(data.message ?? 'Неверный код подтверждения.');
+      if (error) {
+        setAuthError(translateAuthError(error.message));
         return;
       }
-      setCsrfToken(data.csrfToken ?? '');
-      setAdminEmailDisplay(data.email ?? cleanEmail);
-      setIsAuthenticated(true);
+      const claimRes = await tryClaimAdmin(regName.trim(), regInvite.trim());
+      if (!claimRes.ok) {
+        setAuthError(claimRes.message ?? 'Неверный код приглашения.');
+        return;
+      }
+      setRegPendingConfirm(false);
       setRegCode('');
-      setRegCodeSent(false);
       setRegPassword('');
       setRegPassword2('');
-      notify('Почта подтверждена, аккаунт администратора создан.');
-    } catch {
-      setLoginError('Ошибка подтверждения регистрации.');
+      notify('Почта подтверждена! Теперь вы можете входить в админку с любого устройства.');
+      await verifyCurrentSession();
+    } finally {
+      setIsAuthBusy(false);
+    }
+  };
+
+  const handleManualClaim = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setIsAuthBusy(true);
+    try {
+      const res = await tryClaimAdmin(claimName.trim(), claimInvite.trim());
+      if (!res.ok) {
+        setAuthError(res.message ?? 'Не удалось активировать доступ.');
+        return;
+      }
+      notify('Права администратора активированы.');
+      await loadServerOrders();
     } finally {
       setIsAuthBusy(false);
     }
   };
 
   const handleLogout = async () => {
-    if (authMode === 'server') {
-      await fetch('/api/admin.php?action=logout', {
-        method: 'POST',
-        credentials: 'same-origin',
-      }).catch(() => {});
-    }
-    setIsAuthenticated(false);
+    await supabase.auth.signOut();
+    setHasSession(false);
+    setIsAdminUser(false);
     setAdminEmailDisplay('');
-    setCsrfToken('');
     setOtpSent(false);
     setOtpCode('');
   };
 
-  const handleServerSave = async () => {
-    setIsSavingServer(true);
-    const result = await saveToServer(csrfToken);
-    notify(result.message, !result.ok);
-    setIsSavingServer(false);
+  const handleManualCloudSync = async () => {
+    setIsSyncingNow(true);
+    const res = await saveToCloud();
+    notify(res.message, !res.ok);
+    setIsSyncingNow(false);
   };
 
-  if (authMode === 'checking') {
+  if (checkingSession) {
     return (
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-16 text-sm text-[#475569]">
-        Проверка доступа...
+        Проверка облачной сессии...
       </div>
     );
   }
 
-  if (!isAuthenticated) {
+  // User confirmed email / signed in, but is not yet registered in admin_users
+  if (hasSession && !isAdminUser) {
+    return (
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-14">
+        <div className="max-w-md mx-auto bg-white border border-[#DDE2EC] rounded-md p-6 sm:p-8 space-y-5">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded bg-[#EEF2FB] text-[#102A83] flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-lg font-bold text-[#0F172A]">Активация прав администратора</h1>
+              <p className="text-xs font-mono text-[#64748B] break-all">{adminEmailDisplay}</p>
+            </div>
+          </div>
+
+          <p className="text-xs text-[#475569] leading-relaxed">
+            {hasExistingAdmins === false
+              ? 'На сайте ещё нет ни одного администратора. Нажмите кнопку ниже, чтобы стать владельцем панели управления.'
+              : 'Введите код приглашения, выданный действующим администратором (вкладка «Доступ»).'}
+          </p>
+
+          <form onSubmit={handleManualClaim} className="space-y-3">
+            <div>
+              <label htmlFor="claim-name" className="block text-xs font-medium text-[#334155] mb-1">
+                Ваше имя / ФИО
+              </label>
+              <input
+                id="claim-name"
+                type="text"
+                required
+                value={claimName}
+                onChange={(e) => setClaimName(e.target.value)}
+                placeholder="Иван Петров"
+                className="w-full h-9 px-3 text-sm border border-[#C4CCDC] rounded focus:border-[#102A83] focus:outline-none"
+              />
+            </div>
+
+            {hasExistingAdmins !== false && (
+              <div>
+                <label htmlFor="claim-invite" className="block text-xs font-medium text-[#334155] mb-1">
+                  Код приглашения
+                </label>
+                <input
+                  id="claim-invite"
+                  type="text"
+                  required
+                  value={claimInvite}
+                  onChange={(e) => setClaimInvite(e.target.value)}
+                  placeholder="CT-XXXXXXXX"
+                  className="w-full h-9 px-3 text-sm font-mono border border-[#C4CCDC] rounded focus:border-[#102A83] focus:outline-none"
+                />
+              </div>
+            )}
+
+            {authError && (
+              <div className="p-2.5 rounded bg-red-50 border border-red-200 text-xs text-red-800">
+                {authError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isAuthBusy}
+              className="w-full h-10 rounded-md bg-[#102A83] hover:bg-[#0B1E61] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
+            >
+              {isAuthBusy ? 'Активация...' : 'Активировать доступ администратора'}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            className="w-full text-xs text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+          >
+            Выйти из аккаунта
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Unauthenticated login / OTP / registration card
+  if (!isAdminUser) {
     return (
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-14">
         <div className="max-w-md mx-auto bg-white border border-[#DDE2EC] rounded-md p-6 sm:p-8 space-y-5">
@@ -434,18 +514,17 @@ export function AdminPage() {
             <div>
               <h1 className="text-xl font-bold text-[#0F172A]">Панель администратора</h1>
               <p className="text-xs text-[#64748B]">
-                Управление заявками, каталогом, новостями и реквизитами
+                Облачный вход — работает с любого устройства
               </p>
             </div>
           </div>
 
-          {/* 3-way auth switcher */}
           <div className="grid grid-cols-3 gap-1 p-1 rounded-md bg-[#F1F4F9] border border-[#DDE2EC]">
             <button
               type="button"
               onClick={() => {
                 setLoginMethod('password');
-                setLoginError(null);
+                setAuthError(null);
                 setOtpInfo(null);
                 setRegInfo(null);
               }}
@@ -462,7 +541,7 @@ export function AdminPage() {
               type="button"
               onClick={() => {
                 setLoginMethod('otp');
-                setLoginError(null);
+                setAuthError(null);
                 setOtpInfo(null);
                 setRegInfo(null);
               }}
@@ -479,7 +558,7 @@ export function AdminPage() {
               type="button"
               onClick={() => {
                 setLoginMethod('register');
-                setLoginError(null);
+                setAuthError(null);
                 setOtpInfo(null);
                 setRegInfo(null);
               }}
@@ -528,9 +607,9 @@ export function AdminPage() {
                 />
               </div>
 
-              {loginError && (
+              {authError && (
                 <div className="p-2.5 rounded bg-red-50 border border-red-200 text-xs text-red-800">
-                  {loginError}
+                  {authError}
                 </div>
               )}
 
@@ -539,7 +618,7 @@ export function AdminPage() {
                 disabled={isAuthBusy}
                 className="w-full h-10 rounded-md bg-[#102A83] hover:bg-[#0B1E61] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
               >
-                {isAuthBusy ? 'Проверка...' : 'Войти'}
+                {isAuthBusy ? 'Вход...' : 'Войти'}
               </button>
             </form>
           )}
@@ -567,7 +646,7 @@ export function AdminPage() {
                   disabled={isAuthBusy}
                   className="w-full h-10 rounded-md bg-[#102A83] hover:bg-[#0B1E61] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
                 >
-                  {isAuthBusy ? 'Отправка...' : otpSent ? 'Отправить код повторно' : 'Получить код на почту'}
+                  {isAuthBusy ? 'Отправка...' : otpSent ? 'Отправить повторно' : 'Отправить ссылку / код'}
                 </button>
               </form>
 
@@ -581,16 +660,16 @@ export function AdminPage() {
                 <form onSubmit={handleVerifyOtp} className="space-y-3 pt-2 border-t border-[#EEF1F6]">
                   <div>
                     <label htmlFor="admin-otp-code" className="block text-xs font-medium text-[#334155] mb-1">
-                      Одноразовый 6-значный код
+                      Код из письма
                     </label>
                     <input
                       id="admin-otp-code"
                       type="text"
                       inputMode="numeric"
-                      maxLength={6}
+                      maxLength={8}
                       required
                       value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
                       placeholder="000000"
                       className="w-full h-10 px-3 text-center font-mono tracking-[0.35em] text-base border border-[#C4CCDC] rounded focus:border-[#102A83] focus:outline-none"
                     />
@@ -600,14 +679,14 @@ export function AdminPage() {
                     disabled={isAuthBusy}
                     className="w-full h-10 rounded-md bg-[#D97706] hover:bg-[#B45309] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
                   >
-                    {isAuthBusy ? 'Проверка...' : 'Подтвердить код и войти'}
+                    {isAuthBusy ? 'Проверка...' : 'Подтвердить и войти'}
                   </button>
                 </form>
               )}
 
-              {loginError && (
+              {authError && (
                 <div className="p-2.5 rounded bg-red-50 border border-red-200 text-xs text-red-800">
-                  {loginError}
+                  {authError}
                 </div>
               )}
             </div>
@@ -615,8 +694,20 @@ export function AdminPage() {
 
           {loginMethod === 'register' && (
             <div className="space-y-4">
-              {!regCodeSent ? (
-                <form onSubmit={handleRegisterSubmit} className="space-y-3">
+              {!regPendingConfirm ? (
+                <form onSubmit={handleRegister} className="space-y-3">
+                  <div
+                    className={`p-2.5 rounded border text-xs leading-relaxed ${
+                      hasExistingAdmins === false
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                        : 'bg-[#EEF2FB] border-[#C4CCDC] text-[#334155]'
+                    }`}
+                  >
+                    {hasExistingAdmins === false
+                      ? 'Первичная регистрация владельца сайта: код приглашения не требуется. После создания аккаунта доступ будет работать с любого устройства.'
+                      : 'Для регистрации дополнительного администратора потребуется код приглашения (вкладка «Доступ» у владельца).'}
+                  </div>
+
                   <div>
                     <label htmlFor="reg-name" className="block text-xs font-medium text-[#334155] mb-1">
                       Имя / ФИО <span className="text-red-600">*</span>
@@ -642,7 +733,7 @@ export function AdminPage() {
                       required
                       value={regEmail}
                       onChange={(e) => setRegEmail(e.target.value)}
-                      placeholder="manager@compotrade.ru"
+                      placeholder="name@company.ru"
                       className="w-full h-9 px-3 text-sm border border-[#C4CCDC] rounded focus:border-[#102A83] focus:outline-none"
                     />
                   </div>
@@ -678,25 +769,26 @@ export function AdminPage() {
                       />
                     </div>
                   </div>
-                  {authMode === 'server' && (
+                  {hasExistingAdmins === true && (
                     <div>
                       <label htmlFor="reg-invite" className="block text-xs font-medium text-[#334155] mb-1">
-                        Код приглашения
+                        Код приглашения <span className="text-red-600">*</span>
                       </label>
                       <input
                         id="reg-invite"
                         type="text"
+                        required
                         value={regInvite}
                         onChange={(e) => setRegInvite(e.target.value)}
-                        placeholder="Запросите у владельца сайта"
+                        placeholder="CT-XXXXXXXX"
                         className="w-full h-9 px-3 text-sm font-mono border border-[#C4CCDC] rounded focus:border-[#102A83] focus:outline-none"
                       />
                     </div>
                   )}
 
-                  {loginError && (
+                  {authError && (
                     <div className="p-2.5 rounded bg-red-50 border border-red-200 text-xs text-red-800">
-                      {loginError}
+                      {authError}
                     </div>
                   )}
 
@@ -705,44 +797,34 @@ export function AdminPage() {
                     disabled={isAuthBusy}
                     className="w-full h-10 rounded-md bg-[#102A83] hover:bg-[#0B1E61] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
                   >
-                    {isAuthBusy
-                      ? 'Обработка...'
-                      : authMode === 'server'
-                      ? 'Отправить код подтверждения'
-                      : 'Зарегистрироваться'}
+                    {isAuthBusy ? 'Создание аккаунта...' : 'Зарегистрироваться'}
                   </button>
-                  <p className="text-[11px] text-[#64748B] leading-relaxed">
-                    {authMode === 'server'
-                      ? 'Для защиты панели на почту придёт 6-значный код подтверждения. Для добавления новых администраторов требуется код приглашения из api/config.php.'
-                      : 'В режиме предпросмотра (GitHub Pages) аккаунт сохраняется в вашем браузере для проверки входа.'}
-                  </p>
                 </form>
               ) : (
-                <form onSubmit={handleVerifyRegistration} className="space-y-3">
+                <form onSubmit={handleVerifySignupCode} className="space-y-3">
                   {regInfo && (
-                    <div className="p-2.5 rounded bg-[#EEF2FB] border border-[#C4CCDC] text-xs text-[#334155]">
+                    <div className="p-2.5 rounded bg-[#EEF2FB] border border-[#C4CCDC] text-xs text-[#334155] leading-relaxed">
                       {regInfo}
                     </div>
                   )}
                   <div>
                     <label htmlFor="reg-code" className="block text-xs font-medium text-[#334155] mb-1">
-                      Код из письма
+                      Код подтверждения из письма (если есть)
                     </label>
                     <input
                       id="reg-code"
                       type="text"
                       inputMode="numeric"
-                      maxLength={6}
-                      required
+                      maxLength={8}
                       value={regCode}
-                      onChange={(e) => setRegCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      onChange={(e) => setRegCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
                       placeholder="000000"
                       className="w-full h-10 px-3 text-center font-mono tracking-[0.35em] text-base border border-[#C4CCDC] rounded focus:border-[#102A83] focus:outline-none"
                     />
                   </div>
-                  {loginError && (
+                  {authError && (
                     <div className="p-2.5 rounded bg-red-50 border border-red-200 text-xs text-red-800">
-                      {loginError}
+                      {authError}
                     </div>
                   )}
                   <button
@@ -750,17 +832,17 @@ export function AdminPage() {
                     disabled={isAuthBusy}
                     className="w-full h-10 rounded-md bg-[#D97706] hover:bg-[#B45309] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
                   >
-                    {isAuthBusy ? 'Проверка...' : 'Подтвердить и создать аккаунт'}
+                    {isAuthBusy ? 'Проверка...' : 'Подтвердить код'}
                   </button>
                   <button
                     type="button"
                     onClick={() => {
-                      setRegCodeSent(false);
+                      setRegPendingConfirm(false);
                       setRegCode('');
                     }}
                     className="w-full text-xs text-[#475569] hover:text-[#102A83] cursor-pointer"
                   >
-                    Изменить почту
+                    Вернуться к форме регистрации
                   </button>
                 </form>
               )}
@@ -768,7 +850,7 @@ export function AdminPage() {
           )}
 
           <p className="text-[11px] text-[#64748B] text-center leading-relaxed pt-1 border-t border-[#EEF1F6]">
-            Обычные посетители не имеют доступа к изменению каталога и загрузке файлов.
+            Обычные посетители могут только просматривать каталог и отправлять заявки.
           </p>
         </div>
       </div>
@@ -793,6 +875,7 @@ export function AdminPage() {
     { key: 'news', label: 'Новости', icon: <Newspaper className="w-4 h-4" />, count: news.length },
     { key: 'vendors', label: 'Бренды', icon: <Factory className="w-4 h-4" />, count: vendors.length },
     { key: 'company', label: 'Компания', icon: <Building2 className="w-4 h-4" /> },
+    { key: 'access', label: 'Доступ', icon: <ShieldCheck className="w-4 h-4" /> },
     { key: 'backup', label: 'Импорт / Экспорт', icon: <Database className="w-4 h-4" /> },
   ];
 
@@ -803,36 +886,41 @@ export function AdminPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-bold text-[#0F172A]">Управление сайтом</h1>
-            <span
-              className={`text-[11px] font-medium px-2 py-0.5 rounded border ${
-                authMode === 'server'
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                  : 'bg-[#FEF3C7] text-[#92400E] border-amber-200'
-              }`}
-            >
-              {authMode === 'server' ? 'Серверный режим PHP' : 'Предпросмотр (браузер)'}
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded border bg-emerald-50 text-emerald-800 border-emerald-200 inline-flex items-center gap-1">
+              <Cloud className="w-3 h-3" />
+              Облако подключено
             </span>
+            {syncStatus === 'saving' && (
+              <span className="text-[11px] text-[#475569]">Сохранение...</span>
+            )}
+            {syncStatus === 'saved' && (
+              <span className="text-[11px] text-emerald-700 font-medium">Сохранено в облаке</span>
+            )}
+            {syncStatus === 'error' && (
+              <span className="text-[11px] text-red-700 font-medium">
+                Ошибка синхронизации: {syncError}
+              </span>
+            )}
           </div>
           <p className="text-xs text-[#64748B] mt-0.5">
-            {adminEmailDisplay && <span className="font-mono text-[#334155] mr-2">{adminEmailDisplay}</span>}
-            {authMode === 'server' && hasLocalChanges
-              ? 'Есть несохранённые изменения — нажмите «Сохранить на сервер».'
-              : 'Только администратор может обрабатывать заявки и редактировать каталог.'}
+            {adminEmailDisplay && (
+              <span className="font-mono text-[#334155] mr-2">{adminEmailDisplay}</span>
+            )}
+            Все правки товаров, новостей и реквизитов автоматически синхронизируются для всех
+            устройств и посетителей.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {authMode === 'server' && (
-            <button
-              type="button"
-              disabled={isSavingServer}
-              onClick={() => void handleServerSave()}
-              className="h-9 px-3.5 rounded bg-[#D97706] hover:bg-[#B45309] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Save className="w-3.5 h-3.5" />
-              {isSavingServer ? 'Сохранение...' : 'Сохранить на сервер'}
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={isSyncingNow}
+            onClick={() => void handleManualCloudSync()}
+            className="h-9 px-3 rounded border border-[#C4CCDC] bg-white hover:bg-[#F6F7FA] text-xs font-medium text-[#0F172A] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isSyncingNow ? 'animate-spin' : ''}`} />
+            Синхронизировать
+          </button>
           <Link
             to="/"
             className="h-9 px-3 rounded border border-[#C4CCDC] bg-white hover:bg-[#F6F7FA] text-xs font-medium text-[#0F172A] inline-flex items-center gap-1.5"
@@ -897,22 +985,15 @@ export function AdminPage() {
       </div>
 
       {activeTab === 'orders' && (
-        <AdminOrdersTab
-          mode={authMode === 'server' ? 'server' : 'demo'}
-          csrfToken={csrfToken}
-          onNotify={notify}
-        />
+        <AdminOrdersTab mode="cloud" csrfToken="" onNotify={notify} />
       )}
       {activeTab === 'products' && (
-        <AdminProductsTab
-          mode={contentMode === 'server' && authMode === 'server' ? 'server' : 'static'}
-          csrfToken={csrfToken}
-          onNotify={notify}
-        />
+        <AdminProductsTab mode="cloud" csrfToken="" onNotify={notify} />
       )}
       {activeTab === 'news' && <AdminNewsTab onNotify={notify} />}
       {activeTab === 'vendors' && <AdminVendorsTab onNotify={notify} />}
       {activeTab === 'company' && <AdminCompanyTab onNotify={notify} />}
+      {activeTab === 'access' && <AdminAccessTab onNotify={notify} />}
       {activeTab === 'backup' && <AdminBackupTab onNotify={notify} />}
     </div>
   );

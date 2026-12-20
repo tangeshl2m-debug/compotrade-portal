@@ -13,9 +13,10 @@ import { CATEGORIES } from '../../data/categories';
 import { useContent } from '../../context/ContentContext';
 import { compressImageToDataUrl, slugifyRu } from '../../utils/slug';
 import { resolveAssetUrl } from '../../utils/assets';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 interface AdminProductsTabProps {
-  mode: 'static' | 'server';
+  mode: 'cloud' | 'server' | 'static';
   csrfToken: string;
   onNotify: (msg: string, isError?: boolean) => void;
 }
@@ -120,6 +121,30 @@ export function AdminProductsTab({ mode, csrfToken, onNotify }: AdminProductsTab
     if (!editing) return;
     setIsUploading(true);
     try {
+      if (mode === 'cloud' && isSupabaseConfigured) {
+        const ext = (file.name.split('.').pop() || (kind === 'pdf' ? 'pdf' : 'jpg')).toLowerCase();
+        const folder = kind === 'pdf' ? 'docs' : 'images';
+        const objectPath = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const { error: uploadErr } = await supabase.storage
+          .from('catalog-media')
+          .upload(objectPath, file, {
+            cacheControl: '31536000',
+            upsert: false,
+            contentType: file.type || (kind === 'pdf' ? 'application/pdf' : 'image/jpeg'),
+          });
+        if (uploadErr) {
+          throw new Error(uploadErr.message);
+        }
+        const { data: pub } = supabase.storage.from('catalog-media').getPublicUrl(objectPath);
+        if (kind === 'image') {
+          setEditing({ ...editing, imageUrl: pub.publicUrl });
+        } else {
+          setEditing({ ...editing, datasheetUrl: pub.publicUrl });
+        }
+        onNotify('Файл загружен в облачное хранилище и доступен с любых устройств.');
+        return;
+      }
+
       if (mode === 'server') {
         const fd = new FormData();
         fd.append('file', file);

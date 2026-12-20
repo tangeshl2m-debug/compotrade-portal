@@ -13,7 +13,7 @@ import type { OrderRequest, OrderStatus } from '../../types/catalog';
 import { useOrders } from '../../context/OrdersContext';
 
 interface AdminOrdersTabProps {
-  mode: 'server' | 'demo';
+  mode: 'cloud' | 'server' | 'demo';
   csrfToken: string;
   onNotify: (msg: string, isError?: boolean) => void;
 }
@@ -140,7 +140,7 @@ export function AdminOrdersTab({ mode, csrfToken, onNotify }: AdminOrdersTabProp
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {mode === 'server' && (
+            {(mode === 'cloud' || mode === 'server') && (
               <button
                 type="button"
                 disabled={isLoadingServer}

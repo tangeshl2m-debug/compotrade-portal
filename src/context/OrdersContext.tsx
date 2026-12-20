@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import type { OrderRequest, OrderStatus } from '../types/catalog';
+import type { OrderRequest, OrderStatus, RfqItem } from '../types/catalog';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const ORDERS_STORAGE_KEY = 'compotrade_orders_v1';
 
@@ -8,22 +9,57 @@ interface OrdersContextValue {
   newOrdersCount: number;
   isLoadingServer: boolean;
   recordLocalOrder: (order: OrderRequest) => void;
+  submitPublicOrder: (order: OrderRequest) => Promise<{ ok: boolean; message?: string }>;
   loadServerOrders: () => Promise<void>;
   updateOrder: (
     id: string,
     patch: { status?: OrderStatus; managerNote?: string },
-    mode: 'server' | 'demo',
+    mode: 'server' | 'demo' | 'cloud',
     csrfToken: string
   ) => Promise<{ ok: boolean; message?: string }>;
   deleteOrder: (
     id: string,
-    mode: 'server' | 'demo',
+    mode: 'server' | 'demo' | 'cloud',
     csrfToken: string
   ) => Promise<{ ok: boolean; message?: string }>;
   exportOrdersCsv: () => void;
 }
 
 const OrdersContext = createContext<OrdersContextValue | undefined>(undefined);
+
+interface DbOrderRow {
+  id: string;
+  type: 'rfq' | 'contact';
+  status: OrderStatus;
+  organization: string;
+  inn: string | null;
+  contact: string;
+  phone: string;
+  email: string | null;
+  comment: string | null;
+  allow_analogs: boolean;
+  items: RfqItem[];
+  manager_note: string;
+  created_at: string;
+}
+
+function mapDbOrder(row: DbOrderRow): OrderRequest {
+  return {
+    id: row.id,
+    type: row.type,
+    status: row.status,
+    organization: row.organization,
+    inn: row.inn ?? undefined,
+    contact: row.contact,
+    phone: row.phone,
+    email: row.email ?? undefined,
+    comment: row.comment ?? undefined,
+    allowAnalogs: Boolean(row.allow_analogs),
+    items: Array.isArray(row.items) ? row.items : [],
+    managerNote: row.manager_note ?? '',
+    createdAt: row.created_at,
+  };
+}
 
 function loadLocalOrders(): OrderRequest[] {
   try {
@@ -52,9 +88,57 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
     setOrders((prev) => [order, ...prev.filter((o) => o.id !== order.id)]);
   }, []);
 
+  const submitPublicOrder = useCallback(
+    async (order: OrderRequest): Promise<{ ok: boolean; message?: string }> => {
+      if (!isSupabaseConfigured) {
+        recordLocalOrder(order);
+        return { ok: true };
+      }
+      try {
+        const { error } = await supabase.from('orders').insert({
+          id: order.id,
+          type: order.type,
+          status: 'new',
+          organization: order.organization,
+          inn: order.inn ?? null,
+          contact: order.contact,
+          phone: order.phone,
+          email: order.email ?? null,
+          comment: order.comment ?? null,
+          allow_analogs: order.allowAnalogs,
+          items: order.items,
+          manager_note: '',
+        });
+        if (error) {
+          return { ok: false, message: error.message };
+        }
+        recordLocalOrder(order);
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          message: err instanceof Error ? err.message : 'Ошибка отправки заявки в облако.',
+        };
+      }
+    },
+    [recordLocalOrder]
+  );
+
   const loadServerOrders = useCallback(async () => {
     setIsLoadingServer(true);
     try {
+      if (isSupabaseConfigured) {
+        const { data, error } = await supabase
+          .from('orders')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(500);
+        if (!error && Array.isArray(data)) {
+          setOrders((data as DbOrderRow[]).map(mapDbOrder));
+        }
+        return;
+      }
+
       const res = await fetch('/api/admin.php?action=orders', { credentials: 'same-origin' });
       const ct = res.headers.get('content-type') ?? '';
       if (!res.ok || !ct.includes('application/json')) return;
@@ -63,7 +147,7 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
         setOrders(data.orders);
       }
     } catch {
-      // stay on local preview state
+      // keep existing state
     } finally {
       setIsLoadingServer(false);
     }
@@ -73,9 +157,21 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
     async (
       id: string,
       patch: { status?: OrderStatus; managerNote?: string },
-      mode: 'server' | 'demo',
+      mode: 'server' | 'demo' | 'cloud',
       csrfToken: string
     ): Promise<{ ok: boolean; message?: string }> => {
+      if (mode === 'cloud' && isSupabaseConfigured) {
+        const dbPatch: Record<string, unknown> = {};
+        if (patch.status !== undefined) dbPatch.status = patch.status;
+        if (patch.managerNote !== undefined) dbPatch.manager_note = patch.managerNote;
+        const { error } = await supabase.from('orders').update(dbPatch).eq('id', id);
+        if (error) {
+          return { ok: false, message: error.message };
+        }
+        setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, ...patch } : o)));
+        return { ok: true };
+      }
+
       if (mode === 'server') {
         try {
           const res = await fetch('/api/admin.php?action=order_update', {
@@ -105,9 +201,18 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
   const deleteOrder = useCallback(
     async (
       id: string,
-      mode: 'server' | 'demo',
+      mode: 'server' | 'demo' | 'cloud',
       csrfToken: string
     ): Promise<{ ok: boolean; message?: string }> => {
+      if (mode === 'cloud' && isSupabaseConfigured) {
+        const { error } = await supabase.from('orders').delete().eq('id', id);
+        if (error) {
+          return { ok: false, message: error.message };
+        }
+        setOrders((prev) => prev.filter((o) => o.id !== id));
+        return { ok: true };
+      }
+
       if (mode === 'server') {
         try {
           const res = await fetch('/api/admin.php?action=order_delete', {
@@ -183,6 +288,7 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
         newOrdersCount,
         isLoadingServer,
         recordLocalOrder,
+        submitPublicOrder,
         loadServerOrders,
         updateOrder,
         deleteOrder,

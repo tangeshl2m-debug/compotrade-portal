@@ -5,6 +5,7 @@ import { COMPANY as DEFAULT_COMPANY } from '../data/company';
 import { PRODUCTS as DEFAULT_PRODUCTS } from '../data/products';
 import { NEWS_ITEMS as DEFAULT_NEWS } from '../data/news';
 import { VENDORS as DEFAULT_VENDORS } from '../data/vendors';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const LOCAL_CMS_KEY = 'compotrade_cms_v1';
 
@@ -17,7 +18,8 @@ export interface SiteContentSnapshot {
   company: CompanyConfig;
 }
 
-type StorageMode = 'static' | 'server';
+type StorageMode = 'cloud' | 'server' | 'static';
+export type SyncStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 interface ContentContextValue {
   products: Product[];
@@ -25,6 +27,8 @@ interface ContentContextValue {
   vendors: Vendor[];
   company: CompanyConfig;
   mode: StorageMode;
+  syncStatus: SyncStatus;
+  syncError: string | null;
   hasLocalChanges: boolean;
   lastUpdatedAt: string | null;
   getProductBySlug: (slug: string) => Product | undefined;
@@ -40,6 +44,12 @@ interface ContentContextValue {
   buildSnapshot: () => SiteContentSnapshot;
   importSnapshotJson: (rawJson: string) => { ok: boolean; message: string };
   resetLocalOverrides: () => void;
+  saveToCloud: (nextOverride?: {
+    products: Product[];
+    news: NewsItem[];
+    vendors: Vendor[];
+    company: CompanyConfig;
+  }) => Promise<{ ok: boolean; message: string }>;
   saveToServer: (csrfToken: string) => Promise<{ ok: boolean; message: string }>;
 }
 
@@ -88,15 +98,52 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
   const [company, setCompany] = useState<CompanyConfig>(
     initialLocal?.company ? { ...DEFAULT_COMPANY, ...initialLocal.company } : DEFAULT_COMPANY
   );
-  const [mode, setMode] = useState<StorageMode>('static');
-  const [hasLocalChanges, setHasLocalChanges] = useState<boolean>(Boolean(initialLocal));
+  const [mode, setMode] = useState<StorageMode>(isSupabaseConfigured ? 'cloud' : 'static');
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [hasLocalChanges, setHasLocalChanges] = useState<boolean>(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(
     initialLocal?.updatedAt ?? null
   );
 
-  // Try hydrating from PHP server endpoint (/api/content.php) if deployed
+  // Hydrate live content from Supabase Postgres (cross-device source of truth)
   useEffect(() => {
     let active = true;
+    if (isSupabaseConfigured) {
+      supabase
+        .from('site_content')
+        .select('products, news, vendors, company, updated_at')
+        .eq('id', 'main')
+        .maybeSingle()
+        .then(({ data, error }) => {
+          if (!active) return;
+          if (!error && data) {
+            setMode('cloud');
+            if (Array.isArray(data.products) && data.products.length > 0) {
+              setProducts(data.products as Product[]);
+            }
+            if (Array.isArray(data.news)) {
+              setNews(sortNewsNewestFirst(data.news as NewsItem[]));
+            }
+            if (Array.isArray(data.vendors) && data.vendors.length > 0) {
+              setVendors(sortVendorsAlpha(data.vendors as Vendor[]));
+            }
+            if (data.company && typeof data.company === 'object' && Object.keys(data.company).length > 0) {
+              setCompany({ ...DEFAULT_COMPANY, ...(data.company as CompanyConfig) });
+            }
+            if (data.updated_at) setLastUpdatedAt(String(data.updated_at));
+            setHasLocalChanges(false);
+          } else if (!error && !data) {
+            // Row not initialized yet — keep bundled defaults ready for first admin save
+            setMode('cloud');
+          }
+        });
+      return () => {
+        active = false;
+      };
+    }
+
+    // Fallback: optional PHP content endpoint
     const apiBase = import.meta.env.BASE_URL === '/' ? '' : import.meta.env.BASE_URL.replace(/\/$/, '');
     fetch(`${apiBase}/api/content.php`, { credentials: 'same-origin' })
       .then(async (res) => {
@@ -113,33 +160,91 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
         if (data.updatedAt) setLastUpdatedAt(data.updatedAt);
         setHasLocalChanges(false);
       })
-      .catch(() => {
-        // Running on static host (GitHub Pages / Vite dev) — stay in static mode cleanly
-      });
+      .catch(() => {});
+
     return () => {
       active = false;
     };
   }, []);
 
-  const persistLocal = useCallback(
+  const saveToCloud = useCallback(
+    async (nextOverride?: {
+      products: Product[];
+      news: NewsItem[];
+      vendors: Vendor[];
+      company: CompanyConfig;
+    }): Promise<{ ok: boolean; message: string }> => {
+      if (!isSupabaseConfigured) {
+        return { ok: false, message: 'Облачная база данных не подключена.' };
+      }
+      const payload = nextOverride ?? { products, news, vendors, company };
+      setSyncStatus('saving');
+      setSyncError(null);
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const updatedBy = sessionData.session?.user?.email ?? null;
+        const updatedAt = new Date().toISOString();
+        const { error } = await supabase.from('site_content').upsert(
+          {
+            id: 'main',
+            products: payload.products,
+            news: payload.news,
+            vendors: payload.vendors,
+            company: payload.company,
+            updated_at: updatedAt,
+            updated_by: updatedBy,
+          },
+          { onConflict: 'id' }
+        );
+        if (error) {
+          setSyncStatus('error');
+          setSyncError(error.message);
+          return {
+            ok: false,
+            message: `Не удалось сохранить в облако: ${error.message}`,
+          };
+        }
+        setLastUpdatedAt(updatedAt);
+        setHasLocalChanges(false);
+        setSyncStatus('saved');
+        return {
+          ok: true,
+          message: 'Изменения сохранены в облаке и сразу видны всем посетителям с любых устройств.',
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Ошибка соединения с Supabase.';
+        setSyncStatus('error');
+        setSyncError(msg);
+        return { ok: false, message: msg };
+      }
+    },
+    [products, news, vendors, company]
+  );
+
+  const persistMutation = useCallback(
     (next: { products: Product[]; news: NewsItem[]; vendors: Vendor[]; company: CompanyConfig }) => {
       const updatedAt = new Date().toISOString();
       setLastUpdatedAt(updatedAt);
       setHasLocalChanges(true);
-      if (mode === 'static') {
-        try {
-          const snapshot: SiteContentSnapshot = {
-            version: 1,
-            updatedAt,
-            ...next,
-          };
-          window.localStorage.setItem(LOCAL_CMS_KEY, JSON.stringify(snapshot));
-        } catch {
-          // Ignore storage quota error; changes remain in memory for the session
-        }
+
+      // Save local cache for immediate visual responsiveness
+      try {
+        const snapshot: SiteContentSnapshot = {
+          version: 1,
+          updatedAt,
+          ...next,
+        };
+        window.localStorage.setItem(LOCAL_CMS_KEY, JSON.stringify(snapshot));
+      } catch {
+        // ignore storage quota errors
+      }
+
+      // Automatically sync to Supabase when authenticated as admin
+      if (isSupabaseConfigured) {
+        void saveToCloud(next);
       }
     },
-    [mode]
+    [saveToCloud]
   );
 
   const upsertProduct = useCallback(
@@ -148,22 +253,22 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
         const idx = prev.findIndex((p) => p.slug === product.slug);
         const nextProducts =
           idx >= 0 ? prev.map((p, i) => (i === idx ? product : p)) : [product, ...prev];
-        persistLocal({ products: nextProducts, news, vendors, company });
+        persistMutation({ products: nextProducts, news, vendors, company });
         return nextProducts;
       });
     },
-    [news, vendors, company, persistLocal]
+    [news, vendors, company, persistMutation]
   );
 
   const deleteProduct = useCallback(
     (slug: string) => {
       setProducts((prev) => {
         const nextProducts = prev.filter((p) => p.slug !== slug);
-        persistLocal({ products: nextProducts, news, vendors, company });
+        persistMutation({ products: nextProducts, news, vendors, company });
         return nextProducts;
       });
     },
-    [news, vendors, company, persistLocal]
+    [news, vendors, company, persistMutation]
   );
 
   const bulkUpsertProducts = useCallback(
@@ -175,12 +280,12 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
           map.set(item.slug, item);
         }
         const nextProducts = Array.from(map.values());
-        persistLocal({ products: nextProducts, news, vendors, company });
+        persistMutation({ products: nextProducts, news, vendors, company });
         return nextProducts;
       });
       return incoming.length;
     },
-    [news, vendors, company, persistLocal]
+    [news, vendors, company, persistMutation]
   );
 
   const upsertNews = useCallback(
@@ -190,22 +295,22 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
         const nextNews = sortNewsNewestFirst(
           idx >= 0 ? prev.map((n, i) => (i === idx ? item : n)) : [item, ...prev]
         );
-        persistLocal({ products, news: nextNews, vendors, company });
+        persistMutation({ products, news: nextNews, vendors, company });
         return nextNews;
       });
     },
-    [products, vendors, company, persistLocal]
+    [products, vendors, company, persistMutation]
   );
 
   const deleteNews = useCallback(
     (id: string) => {
       setNews((prev) => {
         const nextNews = prev.filter((n) => n.id !== id);
-        persistLocal({ products, news: nextNews, vendors, company });
+        persistMutation({ products, news: nextNews, vendors, company });
         return nextNews;
       });
     },
-    [products, vendors, company, persistLocal]
+    [products, vendors, company, persistMutation]
   );
 
   const upsertVendor = useCallback(
@@ -215,30 +320,30 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
         const nextVendors = sortVendorsAlpha(
           idx >= 0 ? prev.map((v, i) => (i === idx ? vendor : v)) : [...prev, vendor]
         );
-        persistLocal({ products, news, vendors: nextVendors, company });
+        persistMutation({ products, news, vendors: nextVendors, company });
         return nextVendors;
       });
     },
-    [products, news, company, persistLocal]
+    [products, news, company, persistMutation]
   );
 
   const deleteVendor = useCallback(
     (slug: string) => {
       setVendors((prev) => {
         const nextVendors = prev.filter((v) => v.slug !== slug);
-        persistLocal({ products, news, vendors: nextVendors, company });
+        persistMutation({ products, news, vendors: nextVendors, company });
         return nextVendors;
       });
     },
-    [products, news, company, persistLocal]
+    [products, news, company, persistMutation]
   );
 
   const updateCompany = useCallback(
     (nextCompany: CompanyConfig) => {
       setCompany(nextCompany);
-      persistLocal({ products, news, vendors, company: nextCompany });
+      persistMutation({ products, news, vendors, company: nextCompany });
     },
-    [products, news, vendors, persistLocal]
+    [products, news, vendors, persistMutation]
   );
 
   const buildSnapshot = useCallback(
@@ -271,7 +376,7 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
         setNews(nextNews);
         setVendors(nextVendors);
         setCompany(nextCompany);
-        persistLocal({
+        persistMutation({
           products: nextProducts,
           news: nextNews,
           vendors: nextVendors,
@@ -285,7 +390,7 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message: 'Ошибка разбора JSON. Проверьте структуру файла.' };
       }
     },
-    [products, news, vendors, company, persistLocal]
+    [products, news, vendors, company, persistMutation]
   );
 
   const resetLocalOverrides = useCallback(() => {
@@ -300,10 +405,21 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
     setCompany(DEFAULT_COMPANY);
     setHasLocalChanges(false);
     setLastUpdatedAt(null);
-  }, []);
+    if (isSupabaseConfigured) {
+      void saveToCloud({
+        products: DEFAULT_PRODUCTS,
+        news: sortNewsNewestFirst(DEFAULT_NEWS),
+        vendors: sortVendorsAlpha(DEFAULT_VENDORS),
+        company: DEFAULT_COMPANY,
+      });
+    }
+  }, [saveToCloud]);
 
   const saveToServer = useCallback(
     async (csrfToken: string): Promise<{ ok: boolean; message: string }> => {
+      if (isSupabaseConfigured) {
+        return saveToCloud();
+      }
       try {
         const snapshot = buildSnapshot();
         const res = await fetch('/api/admin.php?action=save', {
@@ -326,7 +442,7 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message: 'Не удалось связаться с сервером /api/admin.php.' };
       }
     },
-    [buildSnapshot]
+    [buildSnapshot, saveToCloud]
   );
 
   const getProductBySlug = useCallback(
@@ -347,6 +463,8 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
         vendors,
         company,
         mode,
+        syncStatus,
+        syncError,
         hasLocalChanges,
         lastUpdatedAt,
         getProductBySlug,
@@ -362,6 +480,7 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
         buildSnapshot,
         importSnapshotJson,
         resetLocalOverrides,
+        saveToCloud,
         saveToServer,
       }}
     >

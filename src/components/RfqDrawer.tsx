@@ -24,7 +24,7 @@ interface SubmittedInfo {
 
 export function RfqDrawer() {
   const { company: COMPANY } = useContent();
-  const { recordLocalOrder } = useOrders();
+  const { submitPublicOrder } = useOrders();
   const {
     items,
     history,
@@ -114,85 +114,54 @@ export function RfqDrawer() {
     }
 
     setIsSubmitting(true);
-    const formData = new FormData();
-    formData.append('type', 'rfq');
-    formData.append('organization', org.trim());
-    formData.append('inn', inn.replace(/\D/g, ''));
-    formData.append('contact', contact.trim());
-    formData.append('phone', phone.trim());
-    formData.append('email', email.trim());
-    formData.append('comment', comment.trim());
-    formData.append('allow_analogs', allowAnalogs ? '1' : '0');
-    formData.append('consent', consent ? '1' : '0');
-    formData.append('website', honeypot);
-    formData.append('elapsed_ms', String(Date.now() - openedAtRef.current));
-    formData.append('items', JSON.stringify(items));
+    const reqId = `CT-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const orderPayload = {
+      id: reqId,
+      type: 'rfq' as const,
+      createdAt: new Date().toISOString(),
+      status: 'new' as const,
+      organization: org.trim(),
+      inn: inn.replace(/\D/g, '') || undefined,
+      contact: contact.trim(),
+      phone: phone.trim(),
+      email: email.trim() || undefined,
+      comment: comment.trim() || undefined,
+      allowAnalogs,
+      items: items.map((i) => ({ ...i })),
+    };
 
     try {
-      const response = await fetch('/api/rfq.php', {
-        method: 'POST',
-        body: formData,
-      });
+      const cloudResult = await submitPublicOrder(orderPayload);
 
-      const contentType = response.headers.get('content-type') ?? '';
-      if (response.ok && contentType.includes('application/json')) {
-        const data = (await response.json()) as { ok?: boolean; requestId?: string; message?: string };
-        if (data.ok) {
-          const reqId = data.requestId ?? `CT-${Date.now().toString().slice(-6)}`;
-          recordSubmittedRequest(reqId);
-          recordLocalOrder({
-            id: reqId,
-            type: 'rfq',
-            createdAt: new Date().toISOString(),
-            status: 'new',
-            organization: org.trim(),
-            inn: inn.replace(/\D/g, '') || undefined,
-            contact: contact.trim(),
-            phone: phone.trim(),
-            email: email.trim() || undefined,
-            comment: comment.trim() || undefined,
-            allowAnalogs,
-            items: items.map((i) => ({ ...i })),
-          });
-          setSubmitted({
-            requestId: reqId,
-            mode: 'server',
-            message: 'Запрос КП отправлен отделу продаж ООО «Компотрейд».',
-          });
-          setIsSubmitting(false);
-          return;
-        }
-        throw new Error(data.message ?? 'Сервер отклонил заявку.');
-      }
+      // Best-effort PHP email/Telegram notification when deployed on PHP host
+      const formData = new FormData();
+      formData.append('type', 'rfq');
+      formData.append('organization', orderPayload.organization);
+      formData.append('inn', orderPayload.inn ?? '');
+      formData.append('contact', orderPayload.contact);
+      formData.append('phone', orderPayload.phone);
+      formData.append('email', orderPayload.email ?? '');
+      formData.append('comment', orderPayload.comment ?? '');
+      formData.append('allow_analogs', allowAnalogs ? '1' : '0');
+      formData.append('consent', consent ? '1' : '0');
+      formData.append('website', honeypot);
+      formData.append('elapsed_ms', String(Date.now() - openedAtRef.current));
+      formData.append('items', JSON.stringify(items));
+      fetch('/api/rfq.php', { method: 'POST', body: formData }).catch(() => {});
 
-      if (response.status === 404 || response.status === 405 || !contentType.includes('application/json')) {
-        const reqId = `CT-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      if (cloudResult.ok) {
         recordSubmittedRequest(reqId);
-        recordLocalOrder({
-          id: reqId,
-          type: 'rfq',
-          createdAt: new Date().toISOString(),
-          status: 'new',
-          organization: org.trim(),
-          inn: inn.replace(/\D/g, '') || undefined,
-          contact: contact.trim(),
-          phone: phone.trim(),
-          email: email.trim() || undefined,
-          comment: comment.trim() || undefined,
-          allowAnalogs,
-          items: items.map((i) => ({ ...i })),
-        });
         setSubmitted({
           requestId: reqId,
-          mode: 'preview',
+          mode: 'server',
           message:
-            'Заявка сохранена во вкладке «Заявки» панели администратора (в режиме предпросмотра). На боевом сервере она также уйдёт на email и в Telegram.',
+            'Заявка успешно сохранена и сразу появилась в панели администратора. Наш менеджер свяжется с вами в рабочее время.',
         });
         setIsSubmitting(false);
         return;
       }
 
-      throw new Error(`Ошибка отправки (HTTP ${response.status})`);
+      throw new Error(cloudResult.message ?? 'Не удалось сохранить заявку.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Не удалось отправить запрос.';
       setError(msg);
