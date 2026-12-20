@@ -144,17 +144,17 @@ export function DeliveryPage() {
             Нужен расчёт сроков и доставки под ваш проект?
           </div>
           <p className="text-sm text-[#334155]">
-            Загрузите спецификацию (Excel / CSV / PDF) — подготовим КП со сроками и вариантами
-            аналогов.
+            Передайте список артикулов — подготовим коммерческое предложение со сроками и
+            вариантами аналогов.
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5 shrink-0">
           <Link
-            to="/bom"
+            to="/quick-order"
             className="h-10 px-4 rounded-md bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-semibold inline-flex items-center gap-1.5"
           >
             <FileCheck2 className="w-4 h-4" />
-            Загрузить BOM
+            Заказ по списку
           </Link>
           <Link
             to="/about"

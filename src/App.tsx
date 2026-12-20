@@ -91,7 +91,8 @@ export function App() {
                     <Route path="/product/:slug" element={<ProductPage />} />
                     <Route path="/vendors" element={<VendorsPage />} />
                     <Route path="/proizvoditeli" element={<Navigate to="/vendors" replace />} />
-                    <Route path="/bom" element={<BomPage />} />
+                    <Route path="/bom" element={<Navigate to="/quick-order" replace />} />
+                    <Route path="/quick-order" element={<BomPage />} />
                     <Route path="/compare" element={<ComparePage />} />
                     <Route path="/delivery" element={<DeliveryPage />} />
                     <Route path="/news" element={<NewsPage />} />

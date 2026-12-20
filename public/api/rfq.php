@@ -2,9 +2,9 @@
 declare(strict_types=1);
 
 /**
- * Единый обработчик заявок КП (RFQ), вложений BOM и формы обратной связи.
+ * Публичный обработчик текстовых заявок КП (RFQ) и формы обратной связи.
+ * Загрузка файлов от обычных пользователей отключена из соображений безопасности.
  * Совместим с PHP 8.1+.
- * Отправляет уведомления на email (UTF-8, с вложением при наличии) и опционально в Telegram.
  */
 
 header('Content-Type: application/json; charset=UTF-8');
@@ -57,19 +57,24 @@ function cleanHeaderValue(string $value): string
     return str_replace(["\r", "\n", "\0"], '', $value);
 }
 
-// 1. Honeypot check
+// 1. Reject any unexpected file uploads from public endpoints
+if (!empty($_FILES)) {
+    respond(400, false, 'Загрузка файлов через публичную форму отключена. Направьте файл на info@compotrade.ru.');
+}
+
+// 2. Honeypot check
 $honeypot = (string)($_POST['website'] ?? '');
 if ($honeypot !== '') {
     respond(200, true, 'Запрос принят.', ['requestId' => 'CT-FILTERED']);
 }
 
-// 2. Minimum form fill time check
+// 3. Minimum form fill time check
 $elapsedMs = (int)($_POST['elapsed_ms'] ?? 0);
 if ($elapsedMs > 0 && $elapsedMs < (int)$config['min_submit_elapsed_ms']) {
     respond(429, false, 'Слишком быстрая отправка формы. Повторите попытку.');
 }
 
-// 3. Rate limit per IP
+// 4. Rate limit per IP
 $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
 $rateFile = sys_get_temp_dir() . '/compotrade_rfq_rl_' . hash('sha256', $ip) . '.json';
 $now = time();
@@ -93,7 +98,7 @@ if (count($timestamps) >= $maxReq) {
 $timestamps[] = $now;
 @file_put_contents($rateFile, json_encode($timestamps), LOCK_EX);
 
-// 4. Optional Yandex SmartCaptcha check
+// 5. Optional Yandex SmartCaptcha check
 $captchaKey = (string)($config['smartcaptcha_server_key'] ?? '');
 if ($captchaKey !== '') {
     $token = cleanText((string)($_POST['smart-token'] ?? ''), 4096);
@@ -121,7 +126,7 @@ if ($captchaKey !== '') {
     }
 }
 
-// 5. Consent & field validation (152-FZ)
+// 6. Consent & field validation (152-FZ)
 $type = cleanText((string)($_POST['type'] ?? 'rfq'), 20);
 if (!in_array($type, ['rfq', 'contact'], true)) {
     $type = 'rfq';
@@ -174,33 +179,6 @@ if ($type === 'rfq') {
     }
 }
 
-// Validate optional uploaded BOM file
-$attachment = null;
-if (isset($_FILES['bom_file']) && is_array($_FILES['bom_file']) && ($_FILES['bom_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
-    $fileErr = (int)$_FILES['bom_file']['error'];
-    if ($fileErr !== UPLOAD_ERR_OK) {
-        respond(400, false, 'Ошибка загрузки файла спецификации.');
-    }
-    $size = (int)($_FILES['bom_file']['size'] ?? 0);
-    if ($size <= 0 || $size > (int)$config['max_file_bytes']) {
-        respond(400, false, 'Размер файла должен быть не более 10 МБ.');
-    }
-    $origName = basename((string)($_FILES['bom_file']['name'] ?? 'attachment'));
-    $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-    if (!in_array($ext, $config['allowed_extensions'], true)) {
-        respond(400, false, 'Недопустимый формат файла.');
-    }
-    $tmpPath = (string)($_FILES['bom_file']['tmp_name'] ?? '');
-    if (!is_uploaded_file($tmpPath)) {
-        respond(400, false, 'Некорректная загрузка файла.');
-    }
-    $attachment = [
-        'name' => cleanHeaderValue(preg_replace('/[^\p{L}\p{N}._\- ]+/u', '_', $origName) ?? 'spec.' . $ext),
-        'path' => $tmpPath,
-        'type' => (string)($_FILES['bom_file']['type'] ?? 'application/octet-stream'),
-    ];
-}
-
 // Build message body
 $requestId = 'CT-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
 $subjectLabel = $type === 'rfq'
@@ -245,14 +223,9 @@ if ($comment !== '') {
     $lines[] = $comment;
 }
 
-if ($attachment !== null) {
-    $lines[] = '';
-    $lines[] = "Вложение: {$attachment['name']}";
-}
-
 $plainBody = implode("\r\n", $lines);
 
-// 6. Send email (MIME multipart if file attached)
+// 7. Send UTF-8 plain text email
 $mailTo = cleanHeaderValue((string)$config['mail_to']);
 $mailFrom = cleanHeaderValue((string)$config['mail_from']);
 $mailFromName = cleanHeaderValue((string)$config['mail_from_name']);
@@ -262,38 +235,16 @@ $encodedFromName = '=?UTF-8?B?' . base64_encode($mailFromName) . '?=';
 $headers = [
     "MIME-Version: 1.0",
     "From: {$encodedFromName} <{$mailFrom}>",
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
 ];
 if ($email !== '') {
     $headers[] = 'Reply-To: ' . cleanHeaderValue($email);
 }
 
-if ($attachment !== null) {
-    $boundary = '==CT_' . bin2hex(random_bytes(8));
-    $headers[] = "Content-Type: multipart/mixed; boundary=\"{$boundary}\"";
+$mailSent = @mail($mailTo, $encodedSubject, chunk_split(base64_encode($plainBody)), implode("\r\n", $headers));
 
-    $fileContent = file_get_contents($attachment['path']);
-    $encodedFile = $fileContent !== false ? chunk_split(base64_encode($fileContent)) : '';
-    $encodedFileName = '=?UTF-8?B?' . base64_encode($attachment['name']) . '?=';
-
-    $messageBody = "--{$boundary}\r\n"
-        . "Content-Type: text/plain; charset=UTF-8\r\n"
-        . "Content-Transfer-Encoding: base64\r\n\r\n"
-        . chunk_split(base64_encode($plainBody)) . "\r\n"
-        . "--{$boundary}\r\n"
-        . "Content-Type: application/octet-stream; name=\"{$encodedFileName}\"\r\n"
-        . "Content-Disposition: attachment; filename=\"{$encodedFileName}\"\r\n"
-        . "Content-Transfer-Encoding: base64\r\n\r\n"
-        . $encodedFile . "\r\n"
-        . "--{$boundary}--\r\n";
-} else {
-    $headers[] = "Content-Type: text/plain; charset=UTF-8";
-    $headers[] = "Content-Transfer-Encoding: base64";
-    $messageBody = chunk_split(base64_encode($plainBody));
-}
-
-$mailSent = @mail($mailTo, $encodedSubject, $messageBody, implode("\r\n", $headers));
-
-// 7. Optional Telegram notification
+// 8. Optional Telegram text notification
 $tgSent = false;
 $tgToken = (string)($config['telegram_bot_token'] ?? '');
 $tgChatId = (string)($config['telegram_chat_id'] ?? '');
@@ -315,24 +266,6 @@ if ($tgToken !== '' && $tgChatId !== '' && function_exists('curl_init')) {
         curl_close($ch);
         $tgJson = is_string($tgResp) ? json_decode($tgResp, true) : null;
         $tgSent = is_array($tgJson) && ($tgJson['ok'] ?? false) === true;
-    }
-
-    if ($attachment !== null) {
-        $chDoc = curl_init("https://api.telegram.org/bot{$tgToken}/sendDocument");
-        if ($chDoc !== false) {
-            curl_setopt_array($chDoc, [
-                CURLOPT_POST => true,
-                CURLOPT_POSTFIELDS => [
-                    'chat_id' => $tgChatId,
-                    'caption' => "Файл спецификации к заявке {$requestId}",
-                    'document' => new CURLFile($attachment['path'], $attachment['type'], $attachment['name']),
-                ],
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_TIMEOUT => 15,
-            ]);
-            curl_exec($chDoc);
-            curl_close($chDoc);
-        }
     }
 }
 

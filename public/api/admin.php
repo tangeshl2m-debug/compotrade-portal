@@ -3,12 +3,15 @@ declare(strict_types=1);
 
 /**
  * API панели администратора (/admin) для PHP 8.1+.
+ * Авторизация: Email + пароль ИЛИ одноразовый 6-значный код на почту администратора.
  * Действия:
- *   GET  ?action=me      — проверка авторизации и CSRF-токен
- *   POST ?action=login   — вход по паролю (bcrypt/argon2 password_verify)
- *   POST ?action=logout  — выход
- *   POST ?action=save    — атомарное сохранение content.json с резервной копией
- *   POST ?action=upload  — загрузка фото (jpg/png/webp) или PDF-даташита
+ *   GET  ?action=me            — проверка авторизации и CSRF-токен
+ *   POST ?action=login         — вход по email и паролю (password_verify)
+ *   POST ?action=request_code  — отправка одноразового 6-значного кода на admin_email
+ *   POST ?action=verify_code   — проверка одноразового кода и вход
+ *   POST ?action=logout        — выход
+ *   POST ?action=save          — атомарное сохранение content.json с резервной копией
+ *   POST ?action=upload        — загрузка фото (jpg/png/webp) или PDF-даташита (только админ)
  */
 
 header('Content-Type: application/json; charset=UTF-8');
@@ -42,7 +45,7 @@ function jsonOut(int $status, array $payload): never
 function requireAuthAndCsrf(): void
 {
     if (empty($_SESSION['ct_admin_auth'])) {
-        jsonOut(401, ['ok' => false, 'message' => 'Требуется авторизация.']);
+        jsonOut(401, ['ok' => false, 'message' => 'Требуется авторизация администратора.']);
     }
     $headerToken = (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
     $sessionToken = (string)($_SESSION['ct_csrf'] ?? '');
@@ -51,17 +54,58 @@ function requireAuthAndCsrf(): void
     }
 }
 
+function checkRateLimit(string $bucket, int $maxAttempts, int $windowSec): array
+{
+    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    $rlFile = sys_get_temp_dir() . '/ct_admin_' . $bucket . '_' . hash('sha256', $ip) . '.json';
+    $now = time();
+    $attempts = [];
+    if (is_file($rlFile)) {
+        $raw = @file_get_contents($rlFile);
+        $dec = $raw !== false ? json_decode($raw, true) : null;
+        if (is_array($dec)) {
+            $attempts = array_values(array_filter(
+                $dec,
+                static fn($t): bool => is_int($t) && ($now - $t) < $windowSec
+            ));
+        }
+    }
+    if (count($attempts) >= $maxAttempts) {
+        jsonOut(429, ['ok' => false, 'message' => 'Слишком много попыток. Повторите позже.']);
+    }
+    return [$rlFile, $attempts, $now];
+}
+
+function establishSession(string $email): never
+{
+    session_regenerate_id(true);
+    $_SESSION['ct_admin_auth'] = true;
+    $_SESSION['ct_admin_email'] = $email;
+    $_SESSION['ct_csrf'] = bin2hex(random_bytes(32));
+    jsonOut(200, [
+        'ok' => true,
+        'email' => $email,
+        'csrfToken' => $_SESSION['ct_csrf'],
+    ]);
+}
+
 $action = (string)($_GET['action'] ?? 'me');
+$adminEmail = strtolower(trim((string)($config['admin_email'] ?? '')));
 $passwordHash = (string)($config['admin_password_hash'] ?? '');
+$otpTtl = max(120, (int)($config['otp_ttl_seconds'] ?? 600));
 $storageDir = rtrim((string)($config['storage_dir'] ?? (__DIR__ . '/storage')), '/\\');
 $uploadsDir = rtrim((string)($config['uploads_dir'] ?? (dirname(__DIR__) . '/uploads')), '/\\');
+$otpFile = $storageDir . '/.otp_state.json';
 
 if ($action === 'me') {
     $authenticated = !empty($_SESSION['ct_admin_auth']);
     jsonOut(200, [
         'ok' => true,
-        'configured' => $passwordHash !== '',
+        'configured' => $passwordHash !== '' || $adminEmail !== '',
+        'passwordEnabled' => $passwordHash !== '',
+        'otpEnabled' => $adminEmail !== '',
         'authenticated' => $authenticated,
+        'email' => $authenticated ? (string)($_SESSION['ct_admin_email'] ?? '') : '',
         'csrfToken' => $authenticated ? (string)($_SESSION['ct_csrf'] ?? '') : '',
     ]);
 }
@@ -73,47 +117,113 @@ if ($action === 'login') {
     if ($passwordHash === '') {
         jsonOut(503, [
             'ok' => false,
-            'message' => 'Пароль администратора не задан в api/config.php (admin_password_hash).',
+            'message' => 'Вход по паролю не настроен в api/config.php (admin_password_hash).',
         ]);
     }
 
-    // Brute-force protection per IP: max 5 attempts per 15 min
-    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
-    $rlFile = sys_get_temp_dir() . '/ct_admin_rl_' . hash('sha256', $ip) . '.json';
-    $now = time();
-    $attempts = [];
-    if (is_file($rlFile)) {
-        $raw = @file_get_contents($rlFile);
-        $dec = $raw !== false ? json_decode($raw, true) : null;
-        if (is_array($dec)) {
-            $attempts = array_values(array_filter(
-                $dec,
-                static fn($t): bool => is_int($t) && ($now - $t) < 900
-            ));
-        }
-    }
-    if (count($attempts) >= 5) {
-        jsonOut(429, ['ok' => false, 'message' => 'Слишком много попыток входа. Повторите через 15 минут.']);
-    }
-
+    [$rlFile, $attempts, $now] = checkRateLimit('login', 5, 900);
     $body = json_decode((string)file_get_contents('php://input'), true);
+    $email = is_array($body) ? strtolower(trim((string)($body['email'] ?? ''))) : '';
     $password = is_array($body) ? (string)($body['password'] ?? '') : '';
 
-    if (!password_verify($password, $passwordHash)) {
+    $emailMatches = $adminEmail === '' || ($email !== '' && hash_equals($adminEmail, $email));
+    if (!$emailMatches || !password_verify($password, $passwordHash)) {
         $attempts[] = $now;
         @file_put_contents($rlFile, json_encode($attempts), LOCK_EX);
-        jsonOut(401, ['ok' => false, 'message' => 'Неверный пароль.']);
+        jsonOut(401, ['ok' => false, 'message' => 'Неверная почта или пароль.']);
     }
 
     @unlink($rlFile);
-    session_regenerate_id(true);
-    $_SESSION['ct_admin_auth'] = true;
-    $_SESSION['ct_csrf'] = bin2hex(random_bytes(32));
+    establishSession($adminEmail !== '' ? $adminEmail : $email);
+}
+
+if ($action === 'request_code') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        jsonOut(405, ['ok' => false, 'message' => 'Метод не поддерживается.']);
+    }
+    if ($adminEmail === '') {
+        jsonOut(503, [
+            'ok' => false,
+            'message' => 'Почта администратора не настроена в api/config.php (admin_email).',
+        ]);
+    }
+
+    [$rlFile, $attempts, $now] = checkRateLimit('otp_req', 3, 900);
+    $body = json_decode((string)file_get_contents('php://input'), true);
+    $email = is_array($body) ? strtolower(trim((string)($body['email'] ?? ''))) : '';
+
+    $attempts[] = $now;
+    @file_put_contents($rlFile, json_encode($attempts), LOCK_EX);
+
+    // Do not leak whether a different email is registered; only send if it matches admin_email
+    if ($email !== '' && hash_equals($adminEmail, $email)) {
+        if (!is_dir($storageDir) && !@mkdir($storageDir, 0750, true)) {
+            jsonOut(500, ['ok' => false, 'message' => 'Не удалось создать директорию storage.']);
+        }
+        $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $state = [
+            'email' => $adminEmail,
+            'hash' => password_hash($code, PASSWORD_DEFAULT),
+            'expires' => $now + $otpTtl,
+            'attempts' => 0,
+        ];
+        @file_put_contents($otpFile, json_encode($state), LOCK_EX);
+
+        $mailFrom = str_replace(["\r", "\n", "\0"], '', (string)($config['mail_from'] ?? 'noreply@compotrade.ru'));
+        $mailFromName = '=?UTF-8?B?' . base64_encode((string)($config['mail_from_name'] ?? 'Портал Compotrade.ru')) . '?=';
+        $subject = '=?UTF-8?B?' . base64_encode('Код входа в админ-панель compotrade.ru') . '?=';
+        $text = "Одноразовый код входа в панель администратора compotrade.ru:\r\n\r\n"
+            . "{$code}\r\n\r\n"
+            . 'Код действителен ' . (int)round($otpTtl / 60) . " минут.\r\n"
+            . "Если вы не запрашивали вход, проигнорируйте это письмо.";
+        $headers = implode("\r\n", [
+            'MIME-Version: 1.0',
+            "From: {$mailFromName} <{$mailFrom}>",
+            'Content-Type: text/plain; charset=UTF-8',
+            'Content-Transfer-Encoding: base64',
+        ]);
+        @mail($adminEmail, $subject, chunk_split(base64_encode($text)), $headers);
+    }
 
     jsonOut(200, [
         'ok' => true,
-        'csrfToken' => $_SESSION['ct_csrf'],
+        'message' => 'Если адрес совпадает с почтой администратора, на него отправлен 6-значный код.',
     ]);
+}
+
+if ($action === 'verify_code') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        jsonOut(405, ['ok' => false, 'message' => 'Метод не поддерживается.']);
+    }
+    checkRateLimit('otp_ver', 10, 900);
+
+    $body = json_decode((string)file_get_contents('php://input'), true);
+    $email = is_array($body) ? strtolower(trim((string)($body['email'] ?? ''))) : '';
+    $code = is_array($body) ? preg_replace('/\D+/', '', (string)($body['code'] ?? '')) ?? '' : '';
+
+    if ($code === '' || !is_file($otpFile)) {
+        jsonOut(401, ['ok' => false, 'message' => 'Код не запрошен или уже использован.']);
+    }
+    $raw = @file_get_contents($otpFile);
+    $state = $raw !== false ? json_decode($raw, true) : null;
+    if (!is_array($state) || time() > (int)($state['expires'] ?? 0)) {
+        @unlink($otpFile);
+        jsonOut(401, ['ok' => false, 'message' => 'Срок действия кода истёк. Запросите новый код.']);
+    }
+    if ((int)($state['attempts'] ?? 0) >= 5) {
+        @unlink($otpFile);
+        jsonOut(429, ['ok' => false, 'message' => 'Превышено число попыток. Запросите новый код.']);
+    }
+
+    $storedEmail = (string)($state['email'] ?? '');
+    if ($email === '' || !hash_equals($storedEmail, $email) || !password_verify($code, (string)($state['hash'] ?? ''))) {
+        $state['attempts'] = (int)($state['attempts'] ?? 0) + 1;
+        @file_put_contents($otpFile, json_encode($state), LOCK_EX);
+        jsonOut(401, ['ok' => false, 'message' => 'Неверный код подтверждения.']);
+    }
+
+    @unlink($otpFile);
+    establishSession($storedEmail);
 }
 
 if ($action === 'logout') {
@@ -204,7 +314,6 @@ if ($action === 'upload') {
         jsonOut(400, ['ok' => false, 'message' => 'Некорректная загрузка файла.']);
     }
 
-    // Verify MIME type with finfo
     $finfo = new finfo(FILEINFO_MIME_TYPE);
     $mime = (string)$finfo->file($tmpPath);
     $validMimes = $isPdf

@@ -5,7 +5,6 @@ import {
   Copy,
   Download,
   History,
-  Paperclip,
   Plus,
   RotateCcw,
   Send,
@@ -22,19 +21,14 @@ interface SubmittedInfo {
   message: string;
 }
 
-const ALLOWED_EXTENSIONS = ['.xlsx', '.xls', '.csv', '.pdf', '.txt'];
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
-
 export function RfqDrawer() {
   const { company: COMPANY } = useContent();
   const {
     items,
     history,
-    attachedFile,
     allowAnalogs,
     isDrawerOpen,
     closeDrawer,
-    setAttachedFile,
     setAllowAnalogs,
     updateQuantity,
     removeItem,
@@ -62,7 +56,6 @@ export function RfqDrawer() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState<SubmittedInfo | null>(null);
   const openedAtRef = useRef<number>(Date.now());
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const innStatus = validateInn(inn);
 
@@ -97,28 +90,12 @@ export function RfqDrawer() {
     setManualQty('1');
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const ext = '.' + (file.name.split('.').pop()?.toLowerCase() ?? '');
-    if (!ALLOWED_EXTENSIONS.includes(ext)) {
-      setError(`Недопустимый формат файла. Разрешены: ${ALLOWED_EXTENSIONS.join(', ')}`);
-      return;
-    }
-    if (file.size > MAX_FILE_BYTES) {
-      setError('Размер файла превышает 10 МБ.');
-      return;
-    }
-    setError(null);
-    setAttachedFile(file);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    if (items.length === 0 && !attachedFile && !comment.trim()) {
-      setError('Добавьте хотя бы одну позицию, прикрепите файл спецификации или опишите запрос.');
+    if (items.length === 0 && !comment.trim()) {
+      setError('Добавьте хотя бы одну позицию в список или опишите нужные артикулы в комментарии.');
       return;
     }
     if (!org.trim() || !contact.trim() || !phone.trim()) {
@@ -148,9 +125,6 @@ export function RfqDrawer() {
     formData.append('website', honeypot);
     formData.append('elapsed_ms', String(Date.now() - openedAtRef.current));
     formData.append('items', JSON.stringify(items));
-    if (attachedFile) {
-      formData.append('bom_file', attachedFile);
-    }
 
     try {
       const response = await fetch('/api/rfq.php', {
@@ -371,8 +345,8 @@ export function RfqDrawer() {
 
                 {items.length === 0 ? (
                   <div className="p-4 rounded-md bg-[#F6F7FA] border border-dashed border-[#C4CCDC] text-sm text-[#475569]">
-                    Список пока пуст. Добавьте позиции из каталога, введите артикул ниже или
-                    прикрепите файл спецификации (BOM).
+                    Список пока пуст. Добавьте позиции из каталога или введите нужный артикул в поле
+                    ниже.
                   </div>
                 ) : (
                   <ul className="divide-y divide-[#DDE2EC] border border-[#DDE2EC] rounded-md bg-white max-h-[240px] overflow-y-auto eng-scroll">
@@ -566,51 +540,21 @@ export function RfqDrawer() {
                   </label>
                   <textarea
                     id="rfq-comment"
-                    rows={2}
+                    rows={3}
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
-                    placeholder="Город доставки, требования к документам или срокам"
+                    placeholder="Город доставки, дополнительные артикулы или требования к срокам"
                     className="w-full p-2.5 text-sm border border-[#C4CCDC] rounded bg-white focus:border-[#102A83] focus:outline-none resize-y"
                   />
                 </div>
 
-                {/* File upload */}
-                <div>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept={ALLOWED_EXTENSIONS.join(',')}
-                    onChange={handleFileChange}
-                    className="hidden"
-                  />
-                  <div className="flex items-center justify-between gap-2 p-2.5 rounded border border-[#DDE2EC] bg-[#F6F7FA]">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-2 text-xs font-medium text-[#102A83] hover:underline cursor-pointer min-w-0"
-                    >
-                      <Paperclip className="w-4 h-4 shrink-0" />
-                      <span className="truncate">
-                        {attachedFile
-                          ? attachedFile.name
-                          : 'Прикрепить спецификацию (XLSX, CSV, PDF, до 10 МБ)'}
-                      </span>
-                    </button>
-                    {attachedFile && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAttachedFile(null);
-                          if (fileInputRef.current) fileInputRef.current.value = '';
-                        }}
-                        aria-label="Удалить файл"
-                        className="text-[#64748B] hover:text-red-700 cursor-pointer shrink-0"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                </div>
+                <p className="text-[11px] text-[#64748B]">
+                  Крупные спецификации можно также направить напрямую на электронную почту{' '}
+                  <a href={`mailto:${COMPANY.email}`} className="text-[#102A83] hover:underline">
+                    {COMPANY.email}
+                  </a>
+                  .
+                </p>
 
                 {/* 152-FZ Consent */}
                 <label className="flex items-start gap-2.5 text-xs text-[#475569] leading-relaxed cursor-pointer">

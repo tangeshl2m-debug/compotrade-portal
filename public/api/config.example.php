@@ -19,19 +19,20 @@ return [
     // Опциональная защита Yandex SmartCaptcha (серверный ключ)
     'smartcaptcha_server_key' => '',
 
-    // Пароль администратора для /admin (хеш PHP password_hash).
-    // Сгенерируйте на сервере: php -r "echo password_hash('ВАШ_НАДЁЖНЫЙ_ПАРОЛЬ', PASSWORD_DEFAULT) . PHP_EOL;"
+    // Доступ администратора для /admin (вход по Email+Пароль ИЛИ по одноразовому коду на Email)
+    'admin_email' => 'info@compotrade.ru',
+    // Сгенерируйте хеш пароля на сервере:
+    // php -r "echo password_hash('ВАШ_НАДЁЖНЫЙ_ПАРОЛЬ', PASSWORD_DEFAULT) . PHP_EOL;"
     'admin_password_hash' => '',
+    'otp_ttl_seconds' => 600, // срок действия одноразового кода (10 минут)
 
-    // Директории хранения данных и загружаемых файлов (создайте и выдайте права www-data)
+    // Директории хранения данных и загружаемых АДМИНИСТРАТОРОМ файлов
     'storage_dir' => __DIR__ . '/storage',
     'uploads_dir' => dirname(__DIR__) . '/uploads',
     'max_upload_image_bytes' => 5 * 1024 * 1024, // 5 МБ
     'max_upload_pdf_bytes' => 15 * 1024 * 1024,  // 15 МБ
 
-    // Ограничения безопасности форм заявок
-    'max_file_bytes' => 10 * 1024 * 1024, // 10 МБ
-    'allowed_extensions' => ['xlsx', 'xls', 'csv', 'pdf', 'txt'],
+    // Ограничения безопасности публичных текстовых форм (загрузки файлов отключены)
     'rate_limit_max_requests' => 8,       // заявок
     'rate_limit_window_seconds' => 600,   // за 10 минут с одного IP
     'min_submit_elapsed_ms' => 1500,      // защита от мгновенных ботов

@@ -52,10 +52,10 @@ server {
     gzip_types text/plain text/css application/javascript application/json image/svg+xml;
     gzip_min_length 1024;
 
-    # Максимальный размер загружаемой спецификации (BOM)
-    client_max_body_size 12m;
+    # Публичные маршруты принимают только лёгкие текстовые запросы (загрузка файлов отключена)
+    client_max_body_size 1m;
 
-    # Исправление старой битой ссылки из футера
+    # Исправление старых ссылок
     rewrite ^/proizvoditeli/?$ /vendors permanent;
 
     # Запрещаем прямой доступ к файлам конфигурации и хранилищу JSON
@@ -64,14 +64,22 @@ server {
         return 404;
     }
 
-    # Загруженные через админ-панель файлы (никогда не исполнять PHP!)
+    # Загруженные администратором файлы (никогда не исполнять PHP!)
     location /uploads/ {
         add_header X-Content-Type-Options "nosniff" always;
         try_files $uri =404;
     }
 
-    # Обработка PHP-скриптов заявок и админ-панели
-    location ~ ^/api/(rfq|admin|content)\.php$ {
+    # Загрузка фото/PDF разрешена только через авторизованный admin.php
+    location = /api/admin.php {
+        client_max_body_size 16m;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_pass unix:/run/php/php8.2-fpm.sock; # при необходимости замените версию PHP
+    }
+
+    # Публичные PHP-скрипты (только чтение контента и текстовые заявки)
+    location ~ ^/api/(rfq|content)\.php$ {
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
         fastcgi_pass unix:/run/php/php8.2-fpm.sock; # при необходимости замените версию PHP

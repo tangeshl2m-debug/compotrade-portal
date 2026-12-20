@@ -17,7 +17,6 @@ export interface RfqHistoryEntry {
 interface RfqContextValue {
   items: RfqItem[];
   history: RfqHistoryEntry[];
-  attachedFile: File | null;
   allowAnalogs: boolean;
   totalCount: number;
   totalUnits: number;
@@ -25,7 +24,6 @@ interface RfqContextValue {
   toastMessage: string | null;
   openDrawer: () => void;
   closeDrawer: () => void;
-  setAttachedFile: (file: File | null) => void;
   setAllowAnalogs: (value: boolean) => void;
   addProduct: (product: Product, quantity?: number) => void;
   addCustomPart: (partNumber: string, quantity?: number, vendorName?: string, title?: string) => void;
@@ -68,7 +66,6 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
   const [history, setHistory] = useState<RfqHistoryEntry[]>(() =>
     loadJson<RfqHistoryEntry[]>(HISTORY_KEY, [])
   );
-  const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const [allowAnalogs, setAllowAnalogs] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -183,7 +180,7 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
             next.push({
               id,
               partNumber: cleanPart,
-              title: row.title ?? 'Позиция из спецификации',
+              title: row.title ?? 'Позиция из списка заказа',
               vendorName: row.vendorName ?? 'Не указан',
               quantity: qty,
               productSlug: row.productSlug,
@@ -209,7 +206,6 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
 
   const clearItems = useCallback(() => {
     setItems([]);
-    setAttachedFile(null);
     setAllowAnalogs(false);
   }, []);
 
@@ -295,7 +291,6 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
       value={{
         items,
         history,
-        attachedFile,
         allowAnalogs,
         totalCount,
         totalUnits,
@@ -303,7 +298,6 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
         toastMessage,
         openDrawer: () => setIsDrawerOpen(true),
         closeDrawer: () => setIsDrawerOpen(false),
-        setAttachedFile,
         setAllowAnalogs,
         addProduct,
         addCustomPart,

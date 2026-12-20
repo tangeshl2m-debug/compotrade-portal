@@ -57,10 +57,10 @@ export function ProductPage() {
               Перейти в каталог
             </Link>
             <Link
-              to="/bom"
+              to="/quick-order"
               className="h-10 px-4 rounded-md border border-[#C4CCDC] text-sm font-medium text-[#0F172A] inline-flex items-center"
             >
-              Загрузить спецификацию
+              Заказ по списку
             </Link>
           </div>
         </div>

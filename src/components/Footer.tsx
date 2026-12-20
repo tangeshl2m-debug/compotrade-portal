@@ -58,8 +58,8 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link to="/bom" className="text-[#94A3B8] hover:text-white transition-colors">
-                  Загрузка спецификации (BOM)
+                <Link to="/quick-order" className="text-[#94A3B8] hover:text-white transition-colors">
+                  Заказ по списку артикулов
                 </Link>
               </li>
               <li>
@@ -135,9 +135,6 @@ export function Footer() {
           <div className="flex flex-wrap items-center gap-4">
             <Link to="/privacy" className="hover:text-white underline-offset-4 hover:underline">
               Политика конфиденциальности (152-ФЗ)
-            </Link>
-            <Link to="/admin" className="hover:text-white underline-offset-4 hover:underline">
-              Админ-панель
             </Link>
             <span>Цены и наличие носят информационный характер</span>
           </div>

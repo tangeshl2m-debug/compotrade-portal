@@ -18,7 +18,7 @@ import { getSearchSuggestions } from '../utils/search';
 const NAV_LINKS = [
   { to: '/catalog', label: 'Каталог' },
   { to: '/vendors', label: 'Производители' },
-  { to: '/bom', label: 'Загрузка BOM' },
+  { to: '/quick-order', label: 'Заказ по списку' },
   { to: '/compare', label: 'Сравнение' },
   { to: '/delivery', label: 'Оплата и доставка' },
   { to: '/news', label: 'Новости' },

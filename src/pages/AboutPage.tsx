@@ -88,10 +88,10 @@ export function AboutPage() {
 
           <div className="pt-2 flex flex-wrap gap-3">
             <Link
-              to="/bom"
+              to="/quick-order"
               className="h-10 px-4 rounded-md bg-[#102A83] hover:bg-[#0B1E61] text-white text-sm font-medium inline-flex items-center"
             >
-              Запросить расчёт спецификации
+              Заказ по списку артикулов
             </Link>
             <Link
               to="/contacts"

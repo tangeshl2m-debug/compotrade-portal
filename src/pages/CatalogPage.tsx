@@ -398,10 +398,10 @@ export function CatalogPage() {
                   или спецификации.
                 </p>
                 <Link
-                  to="/bom"
+                  to="/quick-order"
                   className="shrink-0 h-9 px-3.5 rounded bg-white border border-[#102A83] text-[#102A83] text-xs font-semibold inline-flex items-center hover:bg-[#102A83] hover:text-white transition-colors"
                 >
-                  Загрузить BOM
+                  Заказ по списку
                 </Link>
               </div>
             </>

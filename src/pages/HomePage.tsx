@@ -96,11 +96,11 @@ export function HomePage() {
               {/* Actions */}
               <div className="flex flex-wrap items-center gap-3">
                 <Link
-                  to="/bom"
+                  to="/quick-order"
                   className="h-11 px-5 rounded-md bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
                 >
                   <FileSpreadsheet className="w-4 h-4" />
-                  Загрузить спецификацию (BOM)
+                  Заказ по списку артикулов
                 </Link>
                 <Link
                   to="/catalog"
@@ -284,20 +284,20 @@ export function HomePage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-5 space-y-3">
               <h2 className="text-2xl font-bold text-[#0F172A]">
-                Поставка по спецификации (BOM)
+                Заказ по списку артикулов
               </h2>
               <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
-                Не нужно отправлять заявку на каждый компонент отдельно. Загрузите файл Excel, CSV
-                или вставьте список партномеров — мы подготовим единое коммерческое предложение с
+                Не нужно отправлять заявку на каждый компонент отдельно. Вставьте список
+                партномеров и количеств — мы подготовим единое коммерческое предложение с
                 актуальными сроками и подберём аналоги для снятых с производства позиций.
               </p>
               <div className="pt-2">
                 <Link
-                  to="/bom"
+                  to="/quick-order"
                   className="h-10 px-5 rounded-md bg-[#102A83] hover:bg-[#0B1E61] text-white text-sm font-medium inline-flex items-center gap-2 transition-colors"
                 >
                   <FileSpreadsheet className="w-4 h-4" />
-                  Перейти к загрузке BOM
+                  Перейти к заказу по списку
                 </Link>
               </div>
             </div>
@@ -310,7 +310,7 @@ export function HomePage() {
                 <Building2 className="w-4 h-4 text-[#102A83] mb-1.5" />
                 <h3 className="text-sm font-semibold text-[#0F172A]">Передайте список</h3>
                 <p className="text-xs text-[#475569] mt-1 leading-relaxed">
-                  Загрузите XLSX/CSV/PDF или вставьте строки вида «артикул — количество».
+                  Вставьте строки вида «артикул; количество» прямо на сайте или отправьте на почту.
                 </p>
               </div>
               <div className="p-4 rounded-md bg-[#F6F7FA] border border-[#DDE2EC]">

@@ -173,9 +173,9 @@ export function ContactsPage() {
         <div className="lg:col-span-7 bg-white border border-[#DDE2EC] rounded-md p-6">
           <h2 className="text-lg font-bold text-[#0F172A]">Обратная связь</h2>
           <p className="text-xs text-[#475569] mt-1 mb-5">
-            Для подбора позиций по спецификации удобнее воспользоваться{' '}
-            <Link to="/bom" className="text-[#102A83] hover:underline">
-              формой загрузки BOM
+            Для подбора нескольких позиций удобнее воспользоваться{' '}
+            <Link to="/quick-order" className="text-[#102A83] hover:underline">
+              формой заказа по списку артикулов
             </Link>
             .
           </p>
