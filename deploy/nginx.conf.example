@@ -1,0 +1,85 @@
+# Пример конфигурации nginx для нового портала www.compotrade.ru
+# Поддерживает HTTPS (Let's Encrypt), 301-редиректы, PHP 8.x для /api/rfq.php,
+# кеширование статики и SPA-роутинг.
+
+server {
+    listen 80;
+    server_name compotrade.ru www.compotrade.ru;
+    server_tokens off;
+
+    # Для автоматического продления сертификата Let's Encrypt
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://www.compotrade.ru$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    server_name compotrade.ru;
+    server_tokens off;
+
+    ssl_certificate     /etc/letsencrypt/live/compotrade.ru/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/compotrade.ru/privkey.pem;
+
+    return 301 https://www.compotrade.ru$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name www.compotrade.ru;
+    server_tokens off;
+
+    root /var/www/compotrade.ru/dist;
+    index index.html;
+
+    ssl_certificate     /etc/letsencrypt/live/compotrade.ru/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/compotrade.ru/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers on;
+
+    # Заголовки безопасности
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    # Gzip
+    gzip on;
+    gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+    gzip_min_length 1024;
+
+    # Максимальный размер загружаемой спецификации (BOM)
+    client_max_body_size 12m;
+
+    # Исправление старой битой ссылки из футера
+    rewrite ^/proizvoditeli/?$ /vendors permanent;
+
+    # Запрещаем прямой доступ к файлам конфигурации PHP
+    location ~* ^/api/config.*\.php$ {
+        deny all;
+        return 404;
+    }
+
+    # Обработка PHP-скрипта заявок КП
+    location = /api/rfq.php {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_pass unix:/run/php/php8.2-fpm.sock; # при необходимости замените версию PHP
+    }
+
+    # Длительное кеширование хешированных ресурсов Vite
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # SPA fallback для React Router
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

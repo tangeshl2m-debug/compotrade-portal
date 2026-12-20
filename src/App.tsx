@@ -1,0 +1,93 @@
+import { useEffect } from 'react';
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useParams,
+} from 'react-router-dom';
+import { RfqProvider } from './context/RfqContext';
+import { Header } from './components/Header';
+import { Footer } from './components/Footer';
+import { RfqDrawer } from './components/RfqDrawer';
+import { Toast } from './components/Toast';
+import { HomePage } from './pages/HomePage';
+import { CatalogPage } from './pages/CatalogPage';
+import { ProductPage } from './pages/ProductPage';
+import { VendorsPage } from './pages/VendorsPage';
+import { BomPage } from './pages/BomPage';
+import { NewsPage } from './pages/NewsPage';
+import { AboutPage } from './pages/AboutPage';
+import { ContactsPage } from './pages/ContactsPage';
+import { PrivacyPage } from './pages/PrivacyPage';
+import { NotFoundPage } from './pages/NotFoundPage';
+import { LEGACY_CATEGORY_REDIRECTS } from './data/categories';
+import { PRODUCTS } from './data/products';
+
+function ScrollToTop() {
+  const { pathname, search } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [pathname, search]);
+  return null;
+}
+
+function LegacyCategoryOrSlug() {
+  const { categorySlug } = useParams<{ categorySlug: string }>();
+  if (categorySlug && /^\d+$/.test(categorySlug)) {
+    const target = LEGACY_CATEGORY_REDIRECTS[categorySlug] ?? '/catalog';
+    return <Navigate to={target} replace />;
+  }
+  return <CatalogPage />;
+}
+
+function LegacyProductRedirect() {
+  const { legacyProductId } = useParams<{ legacyProductId: string }>();
+  const numericId = legacyProductId ? parseInt(legacyProductId, 10) : NaN;
+  const matched = Number.isFinite(numericId)
+    ? PRODUCTS.find((p) => p.legacyId === numericId)
+    : undefined;
+  if (matched) {
+    return <Navigate to={`/product/${matched.slug}`} replace />;
+  }
+  return <Navigate to="/catalog" replace />;
+}
+
+export function App() {
+  const routerBase =
+    import.meta.env.BASE_URL === '/' ? '/' : import.meta.env.BASE_URL.replace(/\/$/, '');
+
+  return (
+    <RfqProvider>
+      <BrowserRouter basename={routerBase}>
+        <ScrollToTop />
+        <div className="min-h-screen flex flex-col bg-[#F6F7FA] text-[#0F172A]">
+          <Header />
+          <main className="flex-1">
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/catalog" element={<CatalogPage />} />
+              <Route path="/catalog/:categorySlug" element={<LegacyCategoryOrSlug />} />
+              <Route path="/catalog/:legacyCatId/:legacyProductId" element={<LegacyProductRedirect />} />
+              <Route path="/product/:slug" element={<ProductPage />} />
+              <Route path="/vendors" element={<VendorsPage />} />
+              <Route path="/proizvoditeli" element={<Navigate to="/vendors" replace />} />
+              <Route path="/bom" element={<BomPage />} />
+              <Route path="/news" element={<NewsPage />} />
+              <Route path="/about" element={<AboutPage />} />
+              <Route path="/contacts" element={<ContactsPage />} />
+              <Route path="/privacy" element={<PrivacyPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          </main>
+          <Footer />
+          <RfqDrawer />
+          <Toast />
+        </div>
+      </BrowserRouter>
+    </RfqProvider>
+  );
+}
+
+export default App;
