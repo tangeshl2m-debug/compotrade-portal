@@ -77,40 +77,41 @@ export function Header() {
     <header className="sticky top-0 z-40 bg-white border-b border-[#DDE2EC]">
       {/* Top utility bar — desktop */}
       <div className="hidden lg:block bg-[#F1F4F9] border-b border-[#DDE2EC] text-xs text-[#475569]">
-        <div className="max-w-[1280px] mx-auto px-6 h-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-5 min-w-0">
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <MapPin className="w-3.5 h-3.5 text-[#102A83]" />
-              {COMPANY.addressShort}
+        <div className="max-w-[1280px] mx-auto px-6 h-8 flex items-center justify-between gap-4 overflow-hidden">
+          <div className="flex items-center gap-4 min-w-0">
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              <MapPin className="w-3.5 h-3.5 text-[#102A83] shrink-0" />
+              <span className="truncate">{COMPANY.addressShort}</span>
             </span>
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span className="hidden xl:inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
               <Clock className="w-3.5 h-3.5 text-[#102A83]" />
               {COMPANY.workingHours}
             </span>
             {cbrRates && (
-              <span
-                className="hidden xl:inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-white border border-[#DDE2EC] text-[11px] font-mono text-[#334155] tabular-nums whitespace-nowrap"
-                title={`Официальный курс ЦБ РФ${cbrRates.dateLabel ? ` на ${cbrRates.dateLabel}` : ''}`}
+              <a
+                href="https://www.cbr.ru/currency_base/daily/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hidden xl:inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-white border border-[#DDE2EC] hover:border-[#102A83] text-[11px] font-mono text-[#334155] tabular-nums whitespace-nowrap shrink-0 transition-colors"
+                title={`Официальный курс ЦБ РФ${cbrRates.dateLabel ? ` на ${cbrRates.dateLabel}` : ''} (источник: cbr.ru)`}
               >
                 <span className="font-sans text-[#64748B]">ЦБ РФ:</span>
                 <span>$ {formatRateRu(cbrRates.usd)}</span>
                 <span className="text-[#CBD5E1]">·</span>
                 <span>€ {formatRateRu(cbrRates.eur)}</span>
-              </span>
+              </a>
             )}
           </div>
-          <div className="flex items-center gap-5 shrink-0">
+          <div className="flex items-center gap-4 shrink-0">
             {COMPANY.phones.map((phone) => (
               <a
                 key={phone.href}
                 href={phone.href}
+                title={phone.label}
                 className="inline-flex items-center gap-1.5 font-medium text-[#0F172A] hover:text-[#102A83] whitespace-nowrap tabular-nums"
               >
                 <Phone className="w-3.5 h-3.5 text-[#102A83]" />
                 <span>{phone.display}</span>
-                <span className="text-[#64748B] font-normal hidden xl:inline">
-                  ({phone.label})
-                </span>
               </a>
             ))}
             <a

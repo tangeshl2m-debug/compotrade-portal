@@ -136,9 +136,15 @@ export function Footer() {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
             <p>© {COMPANY.foundedYear}–{COMPANY.currentYear} {COMPANY.legalName}. Все права защищены.</p>
             {cbrRates && (
-              <span className="font-mono text-[11px] text-[#CBD5E1] bg-[#1E293B] px-2 py-0.5 rounded tabular-nums">
+              <a
+                href="https://www.cbr.ru/currency_base/daily/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono text-[11px] text-[#CBD5E1] hover:text-white bg-[#1E293B] px-2 py-0.5 rounded tabular-nums transition-colors"
+                title="Официальные курсы валют на сайте ЦБ РФ (cbr.ru)"
+              >
                 ЦБ РФ{cbrRates.dateLabel ? ` (${cbrRates.dateLabel})` : ''}: USD {formatRateRu(cbrRates.usd)} ₽ · EUR {formatRateRu(cbrRates.eur)} ₽
-              </span>
+              </a>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-4">
