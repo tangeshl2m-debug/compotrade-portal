@@ -6,6 +6,7 @@ import {
   FileText,
   Plus,
   Printer,
+  QrCode,
   RefreshCw,
   Scale,
   ShieldCheck,
@@ -297,12 +298,38 @@ export function ProductPage() {
                 </span>
               </div>
             )}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#475569]">Срок поставки</span>
+              <span className="font-medium text-[#0F172A]">
+                {product.leadTime || (product.availabilityType === 'in_stock' ? '1–2 р. дн.' : 'По запросу (КП)')}
+              </span>
+            </div>
             {product.moq && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#475569]">Мин. партия (MOQ)</span>
                 <span className="font-mono text-[#0F172A] tabular-nums">
                   {formatRuNumber(product.moq)} шт.
                 </span>
+              </div>
+            )}
+            {product.packMultiple && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#475569]">Кратность упаковки</span>
+                <span className="font-mono text-[#0F172A] tabular-nums">
+                  {formatRuNumber(product.packMultiple)} шт.
+                </span>
+              </div>
+            )}
+            {product.honestSign && (
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="text-[#475569]">Маркировка</span>
+                <Link
+                  to="/delivery#honest-sign"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#0F766E] bg-teal-50 border border-teal-200 rounded px-2 py-0.5 hover:bg-teal-100"
+                >
+                  <QrCode className="w-3 h-3" />
+                  Честный знак
+                </Link>
               </div>
             )}
           </div>

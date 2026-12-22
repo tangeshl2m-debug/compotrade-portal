@@ -3,9 +3,11 @@ import { Clock, Mail, MapPin, Phone } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { useContent } from '../context/ContentContext';
 import { CATEGORIES } from '../data/categories';
+import { formatRateRu, useCbrRates } from '../hooks/useCbrRates';
 
 export function Footer() {
   const { company: COMPANY } = useContent();
+  const cbrRates = useCbrRates();
   return (
     <footer className="bg-[#0F172A] text-[#CBD5E1] border-t border-[#1E293B]">
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12">
@@ -131,7 +133,14 @@ export function Footer() {
         </div>
 
         <div className="mt-10 pt-6 border-t border-[#1E293B] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#94A3B8]">
-          <p>© {COMPANY.foundedYear}–{COMPANY.currentYear} {COMPANY.legalName}. Все права защищены.</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <p>© {COMPANY.foundedYear}–{COMPANY.currentYear} {COMPANY.legalName}. Все права защищены.</p>
+            {cbrRates && (
+              <span className="font-mono text-[11px] text-[#CBD5E1] bg-[#1E293B] px-2 py-0.5 rounded tabular-nums">
+                ЦБ РФ{cbrRates.dateLabel ? ` (${cbrRates.dateLabel})` : ''}: USD {formatRateRu(cbrRates.usd)} ₽ · EUR {formatRateRu(cbrRates.eur)} ₽
+              </span>
+            )}
+          </div>
           <div className="flex flex-wrap items-center gap-4">
             <Link to="/privacy" className="hover:text-white underline-offset-4 hover:underline">
               Политика конфиденциальности (152-ФЗ)

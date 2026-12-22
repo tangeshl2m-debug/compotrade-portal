@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, FileText, Plus, Scale } from 'lucide-react';
+import { Check, Eye, FileText, Plus, QrCode, Scale } from 'lucide-react';
 import type { Product } from '../types/catalog';
 import { useRfq } from '../context/RfqContext';
 import { useCompare } from '../context/CompareContext';
@@ -11,9 +11,10 @@ interface ProductRowProps {
   product: Product;
   showCategoryBadge?: boolean;
   categoryName?: string;
+  onQuickView?: (product: Product) => void;
 }
 
-export function ProductTableRow({ product }: ProductRowProps) {
+export function ProductTableRow({ product, onQuickView }: ProductRowProps) {
   const { addProduct, items, showToast } = useRfq();
   const { isCompared, toggleCompare } = useCompare();
   const [qty, setQty] = useState<string>(String(product.moq ?? 1));
@@ -84,7 +85,7 @@ export function ProductTableRow({ product }: ProductRowProps) {
           </div>
         )}
       </td>
-      <td className="py-3.5 px-3 align-top w-[145px] whitespace-nowrap">
+      <td className="py-3.5 px-3 align-top w-[155px] whitespace-nowrap">
         {product.availabilityType === 'in_stock' ? (
           <div>
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2 py-0.5">
@@ -105,10 +106,24 @@ export function ProductTableRow({ product }: ProductRowProps) {
             </span>
           </div>
         )}
-        {product.moq && (
+        <div className="mt-0.5 text-[11px] text-[#64748B]">
+          {product.leadTime || (product.availabilityType === 'in_stock' ? '1–2 р. дн.' : 'Срок по КП')}
+        </div>
+        {(product.moq || product.packMultiple) && (
           <div className="mt-0.5 text-[11px] text-[#64748B] tabular-nums">
-            MOQ: {formatRuNumber(product.moq)}
+            {product.moq ? `MOQ: ${formatRuNumber(product.moq)}` : ''}
+            {product.moq && product.packMultiple ? ' · ' : ''}
+            {product.packMultiple ? `крат. ${formatRuNumber(product.packMultiple)}` : ''}
           </div>
+        )}
+        {product.honestSign && (
+          <span
+            className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-[#0F766E] bg-teal-50 border border-teal-200 rounded px-1.5 py-0.5"
+            title="Маркировка «Честный знак» и ЭДО"
+          >
+            <QrCode className="w-2.5 h-2.5" />
+            Честный знак
+          </span>
         )}
       </td>
       <td className="py-3.5 px-3 align-top w-[80px] whitespace-nowrap">
@@ -127,8 +142,19 @@ export function ProductTableRow({ product }: ProductRowProps) {
           <span className="text-xs text-[#94A3B8]">по запросу</span>
         )}
       </td>
-      <td className="py-3.5 pl-2 pr-4 align-top w-[240px]">
+      <td className="py-3.5 pl-2 pr-4 align-top w-[265px]">
         <div className="flex items-center gap-1.5 justify-end">
+          {onQuickView && (
+            <button
+              type="button"
+              onClick={() => onQuickView(product)}
+              title="Быстрый просмотр"
+              aria-label={`Быстрый просмотр ${product.partNumber}`}
+              className="w-8 h-8 rounded inline-flex items-center justify-center border border-[#C4CCDC] bg-white text-[#475569] hover:border-[#102A83] hover:text-[#102A83] transition-colors cursor-pointer shrink-0"
+            >
+              <Eye className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={handleCompare}
@@ -168,7 +194,7 @@ export function ProductTableRow({ product }: ProductRowProps) {
   );
 }
 
-export function ProductMobileCard({ product, categoryName }: ProductRowProps) {
+export function ProductMobileCard({ product, categoryName, onQuickView }: ProductRowProps) {
   const { addProduct, items, showToast } = useRfq();
   const { isCompared, toggleCompare } = useCompare();
   const [qty, setQty] = useState<string>(String(product.moq ?? 1));
@@ -243,6 +269,22 @@ export function ProductMobileCard({ product, categoryName }: ProductRowProps) {
         {product.title}
       </Link>
 
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#64748B]">
+        <span>
+          {product.leadTime || (product.availabilityType === 'in_stock' ? 'Отгрузка 1–2 р. дн.' : 'Срок по КП')}
+        </span>
+        {product.moq && <span className="tabular-nums">· MOQ {formatRuNumber(product.moq)}</span>}
+        {product.packMultiple && (
+          <span className="tabular-nums">· крат. {formatRuNumber(product.packMultiple)}</span>
+        )}
+        {product.honestSign && (
+          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#0F766E] bg-teal-50 border border-teal-200 rounded px-1.5 py-0.5">
+            <QrCode className="w-2.5 h-2.5" />
+            Честный знак
+          </span>
+        )}
+      </div>
+
       {topSpecs.length > 0 && (
         <dl className="mt-2.5 grid grid-cols-1 gap-1 text-xs border-t border-[#EEF1F6] pt-2">
           {topSpecs.map(([k, v]) => (
@@ -256,6 +298,16 @@ export function ProductMobileCard({ product, categoryName }: ProductRowProps) {
 
       <div className="mt-3 pt-3 border-t border-[#EEF1F6] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
+          {onQuickView && (
+            <button
+              type="button"
+              onClick={() => onQuickView(product)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#102A83] hover:underline cursor-pointer"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              Обзор
+            </button>
+          )}
           {product.datasheetUrl && (
             <a
               href={product.datasheetUrl}

@@ -7,6 +7,8 @@ import { matchesProductQuery, pluralize } from '../utils/search';
 import { usePageMeta } from '../hooks/usePageMeta';
 import { useRfq } from '../context/RfqContext';
 import { ProductMobileCard, ProductTableRow } from '../components/ProductRowCard';
+import { ProductQuickViewDrawer } from '../components/ProductQuickViewDrawer';
+import type { Product } from '../types/catalog';
 
 type SortMode = 'stock' | 'part' | 'vendor';
 
@@ -27,6 +29,7 @@ export function CatalogPage() {
   const [vendorSearch, setVendorSearch] = useState('');
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [localQuery, setLocalQuery] = useState(query);
+  const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
 
   usePageMeta(
     activeCategory
@@ -374,7 +377,11 @@ export function CatalogPage() {
                     </thead>
                     <tbody>
                       {filteredProducts.map((product) => (
-                        <ProductTableRow key={product.slug} product={product} />
+                        <ProductTableRow
+                          key={product.slug}
+                          product={product}
+                          onQuickView={setQuickViewProduct}
+                        />
                       ))}
                     </tbody>
                   </table>
@@ -387,6 +394,7 @@ export function CatalogPage() {
                     key={product.slug}
                     product={product}
                     categoryName={CATEGORIES.find((c) => c.slug === product.categorySlug)?.shortName}
+                    onQuickView={setQuickViewProduct}
                   />
                 ))}
               </div>
@@ -472,6 +480,11 @@ export function CatalogPage() {
           </div>
         </div>
       )}
+      {/* Product quick-view drawer */}
+      <ProductQuickViewDrawer
+        product={quickViewProduct}
+        onClose={() => setQuickViewProduct(null)}
+      />
     </div>
   );
 }

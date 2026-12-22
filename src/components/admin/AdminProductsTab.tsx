@@ -111,6 +111,12 @@ export function AdminProductsTab({ mode, csrfToken, onNotify }: AdminProductsTab
         editing.availabilityType === 'in_stock' && Number.isFinite(editing.stockCount)
           ? editing.stockCount
           : undefined,
+      leadTime: editing.leadTime?.trim() || undefined,
+      packMultiple:
+        typeof editing.packMultiple === 'number' && editing.packMultiple > 0
+          ? editing.packMultiple
+          : undefined,
+      honestSign: Boolean(editing.honestSign) || undefined,
     });
 
     onNotify(isNew ? `Товар «${editing.partNumber}» добавлен.` : `Товар «${editing.partNumber}» обновлён.`);
@@ -453,15 +459,60 @@ export function AdminProductsTab({ mode, csrfToken, onNotify }: AdminProductsTab
                 </div>
               </div>
 
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-[#0F172A] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(editing.featured)}
-                  onChange={(e) => setEditing({ ...editing, featured: e.target.checked })}
-                  className="w-4 h-4 rounded accent-[#102A83]"
-                />
-                Показывать в «Востребованные позиции» на главной
-              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#334155] mb-1">
+                    Срок поставки
+                  </label>
+                  <input
+                    type="text"
+                    value={editing.leadTime ?? ''}
+                    onChange={(e) => setEditing({ ...editing, leadTime: e.target.value })}
+                    placeholder="Напр. 1–2 р. дн. или 2–3 недели"
+                    className="w-full h-9 px-3 border border-[#C4CCDC] rounded"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#334155] mb-1">
+                    Кратность упаковки, шт.
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={editing.packMultiple ?? ''}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        packMultiple: e.target.value ? parseInt(e.target.value, 10) : undefined,
+                      })
+                    }
+                    placeholder="Напр. 10 или 100"
+                    className="w-full h-9 px-3 font-mono border border-[#C4CCDC] rounded"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-x-6 gap-y-2">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-[#0F172A] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editing.featured)}
+                    onChange={(e) => setEditing({ ...editing, featured: e.target.checked })}
+                    className="w-4 h-4 rounded accent-[#102A83]"
+                  />
+                  Показывать в «Востребованные позиции» на главной
+                </label>
+
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-[#0F172A] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editing.honestSign)}
+                    onChange={(e) => setEditing({ ...editing, honestSign: e.target.checked })}
+                    className="w-4 h-4 rounded accent-[#0F766E]"
+                  />
+                  Маркировка «Честный знак»
+                </label>
+              </div>
 
               <div>
                 <label className="block text-xs font-medium text-[#334155] mb-1">Описание</label>

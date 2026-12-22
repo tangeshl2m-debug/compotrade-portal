@@ -72,7 +72,7 @@ export function AdminOrdersTab({ mode, csrfToken, onNotify }: AdminOrdersTabProp
         o.phone,
         o.email ?? '',
         o.comment ?? '',
-        ...o.items.map((i) => `${i.partNumber} ${i.vendorName} ${i.title}`),
+        ...o.items.map((i) => `${i.partNumber} ${i.clientPartNumber ?? ''} ${i.vendorName} ${i.title}`),
       ]
         .join(' ')
         .toLowerCase();
@@ -101,7 +101,10 @@ export function AdminOrdersTab({ mode, csrfToken, onNotify }: AdminOrdersTabProp
 
   const handleCopyItems = async (order: OrderRequest) => {
     const text = order.items
-      .map((i, idx) => `${idx + 1}. ${i.partNumber} (${i.vendorName}) — ${i.quantity} шт.`)
+      .map((i, idx) => {
+        const clientSku = i.clientPartNumber?.trim() ? ` [код клиента: ${i.clientPartNumber.trim()}]` : '';
+        return `${idx + 1}. ${i.partNumber}${clientSku} (${i.vendorName}) — ${i.quantity} шт.`;
+      })
       .join('\n');
     try {
       await navigator.clipboard.writeText(text);
@@ -328,6 +331,7 @@ export function AdminOrdersTab({ mode, csrfToken, onNotify }: AdminOrdersTabProp
                           <thead>
                             <tr className="bg-[#F8FAFC] border-b border-[#DDE2EC] text-[#64748B]">
                               <th className="py-1.5 px-3">Артикул</th>
+                              <th className="py-1.5 px-3">Код клиента (1С)</th>
                               <th className="py-1.5 px-3">Производитель</th>
                               <th className="py-1.5 px-3">Наименование</th>
                               <th className="py-1.5 px-3 text-right">Кол-во</th>
@@ -338,6 +342,9 @@ export function AdminOrdersTab({ mode, csrfToken, onNotify }: AdminOrdersTabProp
                               <tr key={`${order.id}-${item.id}`}>
                                 <td className="py-1.5 px-3 font-mono font-semibold text-[#102A83] whitespace-nowrap">
                                   {item.partNumber}
+                                </td>
+                                <td className="py-1.5 px-3 font-mono text-[#334155] whitespace-nowrap">
+                                  {item.clientPartNumber?.trim() || '—'}
                                 </td>
                                 <td className="py-1.5 px-3 text-[#475569] whitespace-nowrap">
                                   {item.vendorName}

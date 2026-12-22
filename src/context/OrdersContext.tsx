@@ -246,7 +246,10 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
     const lines = orders.map((o) => {
       const itemSummary = o.items
-        .map((i) => `${i.partNumber} (${i.vendorName}) x ${i.quantity}`)
+        .map((i) => {
+          const clientSku = i.clientPartNumber?.trim() ? ` [1С: ${i.clientPartNumber.trim()}]` : '';
+          return `${i.partNumber}${clientSku} (${i.vendorName}) x ${i.quantity}`;
+        })
         .join(' | ');
       return [
         o.id,

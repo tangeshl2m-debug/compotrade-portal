@@ -3,6 +3,7 @@ import {
   FileCheck2,
   MapPin,
   PackageCheck,
+  QrCode,
   Receipt,
   ShieldCheck,
   Truck,
@@ -135,6 +136,49 @@ export function DeliveryPage() {
           </ul>
         </section>
       </div>
+
+      {/* Honest Sign & EDO section */}
+      <section
+        id="honest-sign"
+        className="bg-white border border-teal-200 rounded-md p-6 space-y-4 scroll-mt-24"
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded bg-teal-50 text-[#0F766E] border border-teal-200 flex items-center justify-center shrink-0">
+            <QrCode className="w-5 h-5" />
+          </div>
+          <div>
+            <h2 className="text-lg font-bold text-[#0F172A]">
+              Маркировка «Честный знак» и электронный документооборот (ЭДО)
+            </h2>
+            <p className="text-xs text-[#475569]">
+              Требования по маркировке радиоэлектронной продукции и передаче УПД для юридических лиц
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-[#334155] leading-relaxed">
+          <ul className="space-y-2 list-disc pl-5">
+            <li>
+              Позиции, подлежащие обязательной маркировке <strong>«Честный знак»</strong> (включая
+              категории радиоэлектроники с поэтапным вводом с 1 мая 2026 года), помечаются
+              соответствующим значком в каталоге и в счёте.
+            </li>
+            <li>
+              Передача кодов маркировки Data Matrix выполняется через <strong>УПД в системе ЭДО</strong>{' '}
+              (Диадок, СБИС и совместимые операторы) одновременно с отгрузкой товара.
+            </li>
+          </ul>
+          <ul className="space-y-2 list-disc pl-5">
+            <li>
+              Для приёмки маркированной продукции покупателю необходимы регистрация в системе
+              «Честный знак», активный ЭДО и усиленная квалифицированная электронная подпись (УКЭП).
+            </li>
+            <li>
+              Если вам требуется уточнить, попадает ли конкретный артикул под обязательную
+              маркировку, — отметьте это в комментарии к запросу КП, и менеджер проверит код ТН ВЭД.
+            </li>
+          </ul>
+        </div>
+      </section>
 
       {/* CTA strip */}
       <section className="bg-[#EEF2FB] border border-[#C4CCDC] rounded-md p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">

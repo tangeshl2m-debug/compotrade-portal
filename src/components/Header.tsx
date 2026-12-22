@@ -14,6 +14,7 @@ import { BrandLogo } from './BrandLogo';
 import { useContent } from '../context/ContentContext';
 import { useRfq } from '../context/RfqContext';
 import { getSearchSuggestions } from '../utils/search';
+import { formatRateRu, useCbrRates } from '../hooks/useCbrRates';
 
 const NAV_LINKS = [
   { to: '/catalog', label: 'Каталог' },
@@ -29,6 +30,7 @@ const NAV_LINKS = [
 export function Header() {
   const { company: COMPANY, products, vendors } = useContent();
   const { totalCount, openDrawer } = useRfq();
+  const cbrRates = useCbrRates();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
@@ -85,6 +87,17 @@ export function Header() {
               <Clock className="w-3.5 h-3.5 text-[#102A83]" />
               {COMPANY.workingHours}
             </span>
+            {cbrRates && (
+              <span
+                className="hidden xl:inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-white border border-[#DDE2EC] text-[11px] font-mono text-[#334155] tabular-nums whitespace-nowrap"
+                title={`Официальный курс ЦБ РФ${cbrRates.dateLabel ? ` на ${cbrRates.dateLabel}` : ''}`}
+              >
+                <span className="font-sans text-[#64748B]">ЦБ РФ:</span>
+                <span>$ {formatRateRu(cbrRates.usd)}</span>
+                <span className="text-[#CBD5E1]">·</span>
+                <span>€ {formatRateRu(cbrRates.eur)}</span>
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-5 shrink-0">
             {COMPANY.phones.map((phone) => (

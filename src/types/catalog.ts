@@ -39,6 +39,9 @@ export interface Product {
   availabilityType: AvailabilityType;
   stockCount?: number;
   moq?: number;
+  packMultiple?: number;
+  leadTime?: string;
+  honestSign?: boolean;
   summary: string;
   specs: Record<string, string>;
   datasheetUrl?: string;
@@ -64,6 +67,7 @@ export interface NewsItem {
 export interface RfqItem {
   id: string;
   partNumber: string;
+  clientPartNumber?: string;
   title: string;
   vendorName: string;
   quantity: number;

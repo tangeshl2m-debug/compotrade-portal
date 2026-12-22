@@ -33,6 +33,7 @@ export function RfqDrawer() {
     closeDrawer,
     setAllowAnalogs,
     updateQuantity,
+    updateClientPartNumber,
     removeItem,
     clearItems,
     addCustomPart,
@@ -348,34 +349,44 @@ export function RfqDrawer() {
                     ниже.
                   </div>
                 ) : (
-                  <ul className="divide-y divide-[#DDE2EC] border border-[#DDE2EC] rounded-md bg-white max-h-[240px] overflow-y-auto eng-scroll">
+                  <ul className="divide-y divide-[#DDE2EC] border border-[#DDE2EC] rounded-md bg-white max-h-[260px] overflow-y-auto eng-scroll">
                     {items.map((item) => (
-                      <li key={item.id} className="p-3 flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="font-mono text-xs font-semibold text-[#102A83] break-words">
-                            {item.partNumber}
+                      <li key={item.id} className="p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="font-mono text-xs font-semibold text-[#102A83] break-words">
+                              {item.partNumber}
+                            </div>
+                            <div className="text-xs text-[#0F172A] truncate">{item.title}</div>
+                            <div className="text-[11px] text-[#64748B]">{item.vendorName}</div>
                           </div>
-                          <div className="text-xs text-[#0F172A] truncate">{item.title}</div>
-                          <div className="text-[11px] text-[#64748B]">{item.vendorName}</div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <input
+                              type="number"
+                              min={1}
+                              value={item.quantity}
+                              onChange={(e) => updateQuantity(item.id, parseInt(e.target.value, 10))}
+                              aria-label={`Количество для ${item.partNumber}`}
+                              className="w-16 h-8 px-2 text-xs font-mono tabular-nums border border-[#C4CCDC] rounded bg-white"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => removeItem(item.id)}
+                              aria-label={`Удалить ${item.partNumber}`}
+                              className="w-8 h-8 inline-flex items-center justify-center rounded text-[#64748B] hover:text-red-700 hover:bg-red-50 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <input
-                            type="number"
-                            min={1}
-                            value={item.quantity}
-                            onChange={(e) => updateQuantity(item.id, parseInt(e.target.value, 10))}
-                            aria-label={`Количество для ${item.partNumber}`}
-                            className="w-16 h-8 px-2 text-xs font-mono tabular-nums border border-[#C4CCDC] rounded bg-white"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => removeItem(item.id)}
-                            aria-label={`Удалить ${item.partNumber}`}
-                            className="w-8 h-8 inline-flex items-center justify-center rounded text-[#64748B] hover:text-red-700 hover:bg-red-50 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                        <input
+                          type="text"
+                          value={item.clientPartNumber ?? ''}
+                          onChange={(e) => updateClientPartNumber(item.id, e.target.value)}
+                          placeholder="Ваш внутренний код / партномер в 1С (необязательно)"
+                          aria-label={`Внутренний код клиента для ${item.partNumber}`}
+                          className="w-full h-7 px-2.5 text-[11px] font-mono border border-[#E2E8F0] rounded bg-[#F8FAFC] text-[#334155] placeholder:font-sans placeholder:text-[#94A3B8] focus:bg-white focus:border-[#102A83] focus:outline-none"
+                        />
                       </li>
                     ))}
                   </ul>

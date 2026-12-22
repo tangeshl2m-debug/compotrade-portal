@@ -38,6 +38,7 @@ interface RfqContextValue {
     }>
   ) => void;
   updateQuantity: (id: string, quantity: number) => void;
+  updateClientPartNumber: (id: string, clientPartNumber: string) => void;
   removeItem: (id: string) => void;
   clearItems: () => void;
   recordSubmittedRequest: (requestId: string) => void;
@@ -200,6 +201,16 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, quantity: safeQty } : i)));
   }, []);
 
+  const updateClientPartNumber = useCallback((id: string, clientPartNumber: string) => {
+    setItems((prev) =>
+      prev.map((i) =>
+        i.id === id
+          ? { ...i, clientPartNumber: clientPartNumber.slice(0, 64) }
+          : i
+      )
+    );
+  }, []);
+
   const removeItem = useCallback((id: string) => {
     setItems((prev) => prev.filter((i) => i.id !== id));
   }, []);
@@ -249,9 +260,9 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
 
   const exportCsv = useCallback(() => {
     if (items.length === 0) return;
-    const header = 'Артикул;Производитель;Наименование;Количество';
+    const header = 'Артикул;Код клиента (1С);Производитель;Наименование;Количество';
     const lines = items.map((i) =>
-      [i.partNumber, i.vendorName, i.title, i.quantity]
+      [i.partNumber, i.clientPartNumber ?? '', i.vendorName, i.title, i.quantity]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`)
         .join(';')
     );
@@ -272,7 +283,10 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
 
   const copySummaryText = useCallback(async (): Promise<boolean> => {
     const text = items
-      .map((i, idx) => `${idx + 1}. ${i.partNumber} (${i.vendorName}) — ${i.quantity} шт.`)
+      .map((i, idx) => {
+        const clientSku = i.clientPartNumber?.trim() ? ` [код клиента: ${i.clientPartNumber.trim()}]` : '';
+        return `${idx + 1}. ${i.partNumber}${clientSku} (${i.vendorName}) — ${i.quantity} шт.`;
+      })
       .join('\n');
     try {
       await navigator.clipboard.writeText(text);
@@ -303,6 +317,7 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
         addCustomPart,
         addBulkItems,
         updateQuantity,
+        updateClientPartNumber,
         removeItem,
         clearItems,
         recordSubmittedRequest,
