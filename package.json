@@ -8,7 +8,10 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc --noEmit",
-    "preview": "vite preview --port 4173 --strictPort"
+    "preview": "vite preview --port 4173 --strictPort",
+    "predeploy:cf": "npm run build",
+    "deploy:cf": "cf deploy ./dist",
+    "deploy:cf:dry": "cf deploy ./dist --dry-run"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",
@@ -23,6 +26,7 @@
     "@types/react": "^19.1.6",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.5.2",
+    "cf": "^1.3.0",
     "tailwindcss": "^4.1.8",
     "typescript": "~5.8.3",
     "vite": "^6.3.5"

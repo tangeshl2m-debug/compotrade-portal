@@ -32,6 +32,35 @@ npm run build
 npm run preview
 ```
 
+## Развёртывание на Cloudflare Workers (Static Assets)
+
+Проект подготовлен для публикации как статическое SPA на **Cloudflare Workers Static Assets** с помощью официального CLI `cf` (без устаревшего Pages и без Wrangler):
+
+- [cloudflare.config.ts](cloudflare.config.ts) — имя Worker `compotrade-portal`, `compatibilityDate: '2026-12-22'`, `notFoundHandling: 'single-page-application'` (все маршруты, включая `/admin` и `/catalog/...`, отдают `index.html`).
+- [public/.assetsignore](public/.assetsignore) — исключает `/api/*` (PHP-файлы) из публикации в Cloudflare.
+- [public/_headers](public/_headers) — заголовки безопасности (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) и длительное кэширование `/assets/*`.
+
+**Локальный деплой:**
+
+```bash
+npx cf auth login
+npm run deploy:cf
+```
+
+Пробная проверка сборки и конфигурации без отправки в Cloudflare:
+
+```bash
+npm run deploy:cf:dry
+```
+
+**Автодеплой из GitHub (Cloudflare Workers Builds):**
+
+1. В Cloudflare Dashboard перейдите в **Workers & Pages → Create → Import a repository** и выберите `tangeshl2m-debug/compotrade-portal`.
+2. Укажите команды:
+   - Build command: `npm run build`
+   - Deploy command: `npx cf deploy ./dist`
+3. После первой публикации добавьте `<адрес-сайта-на-cloudflare>/admin` в **Supabase Dashboard → Authentication → URL Configuration → Redirect URLs**, чтобы ссылки подтверждения почты и magic-link вели прямо в админку.
+
 ## Развёртывание на сервере (nginx + PHP 8)
 
 1. Соберите проект: `npm run build`.

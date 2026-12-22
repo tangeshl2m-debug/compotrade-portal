@@ -7,3 +7,6 @@ public/api/config.php
 *.log
 .DS_Store
 Thumbs.db
+.cloudflare/
+.wrangler/
+.dev.vars*
