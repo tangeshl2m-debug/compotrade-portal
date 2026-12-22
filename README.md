@@ -39,6 +39,7 @@ npm run preview
 - [cloudflare.config.ts](cloudflare.config.ts) — имя Worker `compotrade-portal`, `compatibilityDate: '2026-12-22'`, `notFoundHandling: 'single-page-application'` (все маршруты, включая `/admin` и `/catalog/...`, отдают `index.html`).
 - [public/.assetsignore](public/.assetsignore) — исключает `/api/*` (PHP-файлы) из публикации в Cloudflare.
 - [public/_headers](public/_headers) — заголовки безопасности (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) и длительное кэширование `/assets/*`.
+- [workers/keepalive/index.js](workers/keepalive/index.js) — отдельный Cloudflare Worker `compotrade-keepalive` с Cron Trigger (`0 9 */3 * *`, раз в 3 дня в 09:00 UTC), который делает лёгкий `GET`-запрос в таблицу `site_content` в Supabase, чтобы бесплатный проект Supabase не уходил в паузу через 7 дней без активности (`npm run deploy:keepalive`).
 
 **Локальный деплой:**
 

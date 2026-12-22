@@ -11,7 +11,8 @@
     "preview": "vite preview --port 4173 --strictPort",
     "predeploy:cf": "npm run build",
     "deploy:cf": "cf deploy ./dist",
-    "deploy:cf:dry": "cf deploy ./dist --dry-run"
+    "deploy:cf:dry": "cf deploy ./dist --dry-run",
+    "deploy:keepalive": "node workers/keepalive/build.mjs && cd workers/keepalive && cf deploy --prebuilt"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",
