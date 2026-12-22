@@ -8,6 +8,7 @@ import { usePageMeta } from '../hooks/usePageMeta';
 import { useRfq } from '../context/RfqContext';
 import { ProductMobileCard, ProductTableRow } from '../components/ProductRowCard';
 import { ProductQuickViewDrawer } from '../components/ProductQuickViewDrawer';
+import { GlobalLiveSearchSection } from '../components/GlobalLiveSearchSection';
 import type { Product } from '../types/catalog';
 
 type SortMode = 'stock' | 'part' | 'vendor';
@@ -359,6 +360,9 @@ export function CatalogPage() {
               </button>
             </div>
           )}
+
+          {/* Live search across connected global warehouses */}
+          {query && <GlobalLiveSearchSection query={query} />}
 
           {/* Results or actionable empty state */}
           {filteredProducts.length > 0 ? (

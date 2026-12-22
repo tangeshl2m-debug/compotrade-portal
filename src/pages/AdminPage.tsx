@@ -6,6 +6,7 @@ import {
   Database,
   ExternalLink,
   Factory,
+  Globe,
   Inbox,
   KeyRound,
   Lock,
@@ -27,9 +28,10 @@ import { AdminNewsTab } from '../components/admin/AdminNewsTab';
 import { AdminVendorsTab } from '../components/admin/AdminVendorsTab';
 import { AdminCompanyTab } from '../components/admin/AdminCompanyTab';
 import { AdminAccessTab } from '../components/admin/AdminAccessTab';
+import { AdminLiveSearchTab } from '../components/admin/AdminLiveSearchTab';
 import { AdminBackupTab } from '../components/admin/AdminBackupTab';
 
-type TabKey = 'orders' | 'products' | 'news' | 'vendors' | 'company' | 'access' | 'backup';
+type TabKey = 'orders' | 'products' | 'news' | 'vendors' | 'company' | 'live_search' | 'access' | 'backup';
 type LoginMethod = 'password' | 'otp' | 'register';
 
 const PENDING_CLAIM_KEY = 'compotrade_pending_admin_claim';
@@ -875,6 +877,7 @@ export function AdminPage() {
     { key: 'news', label: 'Новости', icon: <Newspaper className="w-4 h-4" />, count: news.length },
     { key: 'vendors', label: 'Бренды', icon: <Factory className="w-4 h-4" />, count: vendors.length },
     { key: 'company', label: 'Компания', icon: <Building2 className="w-4 h-4" /> },
+    { key: 'live_search', label: 'Live-поиск', icon: <Globe className="w-4 h-4" /> },
     { key: 'access', label: 'Доступ', icon: <ShieldCheck className="w-4 h-4" /> },
     { key: 'backup', label: 'Импорт / Экспорт', icon: <Database className="w-4 h-4" /> },
   ];
@@ -993,6 +996,7 @@ export function AdminPage() {
       {activeTab === 'news' && <AdminNewsTab onNotify={notify} />}
       {activeTab === 'vendors' && <AdminVendorsTab onNotify={notify} />}
       {activeTab === 'company' && <AdminCompanyTab onNotify={notify} />}
+      {activeTab === 'live_search' && <AdminLiveSearchTab onNotify={notify} />}
       {activeTab === 'access' && <AdminAccessTab onNotify={notify} />}
       {activeTab === 'backup' && <AdminBackupTab onNotify={notify} />}
     </div>
